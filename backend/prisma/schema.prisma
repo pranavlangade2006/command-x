@@ -1,0 +1,338 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+enum Role {
+  ADMIN
+  INSTRUCTOR
+  TRAINEE
+}
+
+enum UserStatus {
+  INVITED
+  ACTIVE
+  DISABLED
+}
+
+enum TeamStatus {
+  ACTIVE
+  STANDBY
+  ARCHIVED
+}
+
+enum ScenarioStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum Difficulty {
+  EASY
+  MEDIUM
+  HARD
+}
+
+enum ExerciseStatus {
+  SCHEDULED
+  RUNNING   @map("ACTIVE")
+  PAUSED
+  COMPLETED
+  CANCELLED
+  DRAFT
+}
+
+enum ParticipantStatus {
+  ASSIGNED
+  JOINED
+  FINISHED
+  WITHDRAWN
+}
+
+enum Reliability {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+enum ReportStatus {
+  DRAFT
+  FINAL
+}
+
+model User {
+  id                String                @id @default(uuid()) @db.Char(36)
+  email             String                @unique @db.VarChar(254)
+  displayName       String                @db.VarChar(100)
+  passwordHash      String?               @db.VarChar(255)
+  role              Role                  @default(TRAINEE)
+  status            UserStatus            @default(INVITED)
+  sessions          UserSession[]
+  memberships       TeamMember[]
+  ownedTeams        Team[]                @relation("Owner")
+  teachingTeams     Team[]                @relation("Teacher")
+  issuedInvitations TeamInvitation[]
+  scenarios         Scenario[]
+  exercises         Exercise[]
+  participations    ExerciseParticipant[]
+  reports           AfterActionReport[]
+  auditLogs         AuditLog[]
+  createdAt         DateTime              @default(now())
+  updatedAt         DateTime              @default(now()) @updatedAt
+
+  @@index([role, status])
+}
+
+model UserSession {
+  id        String    @id @default(uuid()) @db.Char(36)
+  userId    String    @db.Char(36)
+  tokenHash String    @unique @db.Char(64)
+  expiresAt DateTime
+  revokedAt DateTime?
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @default(now()) @updatedAt
+
+  @@index([userId, revokedAt])
+  @@index([expiresAt])
+}
+
+model Team {
+  id                  String           @id @default(uuid()) @db.Char(36)
+  name                String           @unique @db.VarChar(100)
+  status              TeamStatus       @default(ACTIVE)
+  ownerId             String?          @db.Char(36)
+  instructorId        String?          @db.Char(36)
+  owner               User?            @relation("Owner", fields: [ownerId], references: [id], onDelete: Restrict)
+  instructor          User?            @relation("Teacher", fields: [instructorId], references: [id], onDelete: Restrict)
+  invitations         TeamInvitation[]
+  additionalExercises ExerciseTeam[]
+  members             TeamMember[]
+  exercises           Exercise[]
+  createdAt           DateTime         @default(now())
+  updatedAt           DateTime         @default(now()) @updatedAt
+
+  @@index([ownerId, status])
+  @@index([instructorId, status])
+}
+
+model TeamInvitation {
+  id        String    @id @default(uuid()) @db.Char(36)
+  teamId    String    @db.Char(36)
+  issuerId  String    @db.Char(36)
+  codeHash  String    @unique @db.Char(64)
+  expiresAt DateTime
+  usedAt    DateTime?
+  team      Team      @relation(fields: [teamId], references: [id], onDelete: Restrict)
+  issuer    User      @relation(fields: [issuerId], references: [id], onDelete: Restrict)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @default(now()) @updatedAt
+
+  @@index([teamId, expiresAt])
+  @@index([issuerId])
+}
+
+model TeamMember {
+  leftAt    DateTime?
+  teamId    String    @db.Char(36)
+  userId    String    @db.Char(36)
+  team      Team      @relation(fields: [teamId], references: [id], onDelete: Restrict)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Restrict)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @default(now()) @updatedAt
+
+  @@id([teamId, userId])
+  @@index([userId])
+}
+
+model Scenario {
+  id                 String         @id @default(uuid()) @db.Char(36)
+  code               String         @unique @db.VarChar(32)
+  name               String         @db.VarChar(150)
+  description        String         @db.Text
+  domain             String         @db.VarChar(80)
+  difficulty         Difficulty
+  learningObjectives Json?
+  capacity           Int            @default(12) @db.UnsignedSmallInt
+  environment        String?        @db.Text
+  informationSources Json?
+  durationMinutes    Int            @db.UnsignedSmallInt
+  status             ScenarioStatus @default(DRAFT)
+  authorId           String         @db.Char(36)
+  author             User           @relation(fields: [authorId], references: [id], onDelete: Restrict)
+  exercises          Exercise[]
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @default(now()) @updatedAt
+
+  @@index([authorId])
+  @@index([status, difficulty])
+}
+
+model Exercise {
+  id                 String                @id @default(uuid()) @db.Char(36)
+  scenarioId         String                @db.Char(36)
+  instructorId       String                @db.Char(36)
+  teamId             String                @db.Char(36)
+  status             ExerciseStatus        @default(SCHEDULED)
+  scenarioSnapshot   Json?
+  joinCode           String?               @unique @db.Char(24)
+  requestKey         String?               @unique @db.Char(64)
+  version            Int                   @default(1) @db.UnsignedInt
+  cancelledAt        DateTime?
+  additionalTeams    ExerciseTeam[]
+  scheduledAt        DateTime?
+  startedAt          DateTime?
+  endedAt            DateTime?
+  scenario           Scenario              @relation(fields: [scenarioId], references: [id], onDelete: Restrict)
+  instructor         User                  @relation(fields: [instructorId], references: [id], onDelete: Restrict)
+  team               Team                  @relation(fields: [teamId], references: [id], onDelete: Restrict)
+  participants       ExerciseParticipant[]
+  communications     CommunicationEvent[]
+  informationReports InformationReport[]
+  events             ExerciseEvent[]
+  afterActionReport  AfterActionReport?
+  createdAt          DateTime              @default(now())
+  updatedAt          DateTime              @default(now()) @updatedAt
+
+  @@index([scenarioId])
+  @@index([teamId, status])
+  @@index([instructorId, status])
+  @@index([status, scheduledAt])
+}
+
+model ExerciseTeam {
+  exerciseId String   @db.Char(36)
+  teamId     String   @db.Char(36)
+  exercise   Exercise @relation(fields: [exerciseId], references: [id], onDelete: Restrict)
+  team       Team     @relation(fields: [teamId], references: [id], onDelete: Restrict)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @default(now()) @updatedAt
+
+  @@id([exerciseId, teamId])
+  @@index([teamId])
+}
+
+model ExerciseParticipant {
+  exerciseId     String               @db.Char(36)
+  userId         String               @db.Char(36)
+  status         ParticipantStatus    @default(ASSIGNED)
+  exercise       Exercise             @relation(fields: [exerciseId], references: [id], onDelete: Restrict)
+  user           User                 @relation(fields: [userId], references: [id], onDelete: Restrict)
+  joinedAt       DateTime?
+  leftAt         DateTime?
+  communications CommunicationEvent[]
+  decisions      Decision[]
+  metrics        PerformanceMetric[]
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @default(now()) @updatedAt
+
+  @@id([exerciseId, userId])
+  @@index([userId, status])
+}
+
+model CommunicationEvent {
+  id         String               @id @default(uuid()) @db.Char(36)
+  exerciseId String               @db.Char(36)
+  senderId   String?              @db.Char(36)
+  channel    String               @db.VarChar(64)
+  message    String               @db.Text
+  occurredAt DateTime             @default(now())
+  exercise   Exercise             @relation(fields: [exerciseId], references: [id], onDelete: Restrict)
+  sender     ExerciseParticipant? @relation(fields: [exerciseId, senderId], references: [exerciseId, userId], onDelete: Restrict)
+  createdAt  DateTime             @default(now())
+  updatedAt  DateTime             @default(now()) @updatedAt
+
+  @@index([exerciseId, occurredAt])
+  @@index([exerciseId, senderId])
+}
+
+model InformationReport {
+  id          String      @id @default(uuid()) @db.Char(36)
+  exerciseId  String      @db.Char(36)
+  title       String      @db.VarChar(180)
+  content     String      @db.Text
+  reliability Reliability
+  issuedAt    DateTime    @default(now())
+  exercise    Exercise    @relation(fields: [exerciseId], references: [id], onDelete: Restrict)
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @default(now()) @updatedAt
+
+  @@index([exerciseId, issuedAt])
+}
+
+model Decision {
+  id          String              @id @default(uuid()) @db.Char(36)
+  exerciseId  String              @db.Char(36)
+  userId      String              @db.Char(36)
+  action      String              @db.Text
+  rationale   String?             @db.Text
+  decidedAt   DateTime            @default(now())
+  participant ExerciseParticipant @relation(fields: [exerciseId, userId], references: [exerciseId, userId], onDelete: Restrict)
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @default(now()) @updatedAt
+
+  @@index([exerciseId, userId, decidedAt])
+  @@index([exerciseId, decidedAt])
+}
+
+model ExerciseEvent {
+  id         String   @id @default(uuid()) @db.Char(36)
+  exerciseId String   @db.Char(36)
+  type       String   @db.VarChar(64)
+  sequence   Int?     @db.UnsignedInt
+  payload    Json?
+  occurredAt DateTime @default(now())
+  exercise   Exercise @relation(fields: [exerciseId], references: [id], onDelete: Restrict)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @default(now()) @updatedAt
+
+  @@unique([exerciseId, sequence])
+  @@index([exerciseId, occurredAt])
+}
+
+model PerformanceMetric {
+  id          String              @id @default(uuid()) @db.Char(36)
+  exerciseId  String              @db.Char(36)
+  userId      String              @db.Char(36)
+  name        String              @db.VarChar(80)
+  value       Decimal             @db.Decimal(14, 4)
+  unit        String              @db.VarChar(32)
+  participant ExerciseParticipant @relation(fields: [exerciseId, userId], references: [exerciseId, userId], onDelete: Restrict)
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @default(now()) @updatedAt
+
+  @@unique([exerciseId, userId, name])
+}
+
+model AfterActionReport {
+  id              String       @id @default(uuid()) @db.Char(36)
+  exerciseId      String       @unique @db.Char(36)
+  authorId        String       @db.Char(36)
+  status          ReportStatus @default(DRAFT)
+  summary         String       @db.Text
+  recommendations String?      @db.Text
+  exercise        Exercise     @relation(fields: [exerciseId], references: [id], onDelete: Restrict)
+  author          User         @relation(fields: [authorId], references: [id], onDelete: Restrict)
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @default(now()) @updatedAt
+
+  @@index([authorId])
+}
+
+model AuditLog {
+  id         String   @id @default(uuid()) @db.Char(36)
+  actorId    String?  @db.Char(36)
+  action     String   @db.VarChar(80)
+  entityType String   @db.VarChar(64)
+  entityId   String   @db.VarChar(100)
+  actor      User?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @default(now()) @updatedAt
+
+  @@index([actorId, createdAt])
+  @@index([entityType, entityId, createdAt])
+  @@index([createdAt])
+}

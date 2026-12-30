@@ -1,0 +1,39 @@
+.dialog {
+  width: min(580px, 94vw);
+  max-height: 88vh;
+  padding: 22px;
+  color: #eef5ff;
+  background: #0b192a;
+  border: 1px solid #20364d;
+  border-radius: 11px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.dialog::backdrop { background: rgba(7, 17, 31, .8); }
+.dialog fieldset { padding: 0; border: 0; margin: 0; min-width: 0; }
+.dialog h2, .dialog h3 { margin: 0; font-size: 16px; }
+.dialog h3 { margin-top: 18px; font-size: 14px; }
+.dialog p { color: #a0b2ca; line-height: 1.55; }
+.dialog [role="alert"] { color: #ffabb3; }
+.dialog label { display: block; margin: 12px 0; }
+.dialog input:not([type="checkbox"]), .dialog select, .dialog textarea {
+  display: block;
+  margin-top: 6px;
+  width: 100%;
+  padding: 10px;
+  border: 1px solid #20364d;
+  border-radius: 7px;
+  background: #091827;
+  color: #e5edf5;
+  color-scheme: dark;
+}
+.dialog textarea { min-height: 65px; }
+.dialog button:disabled { cursor: wait; opacity: .6; }
+.dialog code { user-select: all; color: #6eb5ff; }
+.dialog section { border-top: 1px solid #20364d; margin-top: 16px; padding-top: 12px; }
+.actions, .row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.row { justify-content: space-between; margin: 10px 0; }
+.clickable { cursor: pointer; }
+.clickable:focus-visible { outline: 2px solid #6eb5ff; }
+.choices { max-height: 175px; overflow: auto; }
+.dialog summary { margin: 12px 0; cursor: pointer; color: #6eb5ff; }

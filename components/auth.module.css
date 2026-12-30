@@ -1,0 +1,84 @@
+.page.page {
+  display: grid;
+  place-items: center;
+  padding: 24px 16px;
+}
+
+.card.card, .dialog {
+  width: min(100%, 400px);
+  padding: clamp(22px, 6vw, 34px);
+  color: #eef5ff;
+  background: #0b192a;
+  border: 1px solid #182d45;
+  border-radius: 11px;
+}
+
+.card h1, .dialog h2 {
+  margin: 0;
+  font-size: 24px;
+}
+
+.card p, .dialog p, .card footer, .card small {
+  color: #a0b2ca;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.card label {
+  display: block;
+  margin-top: 18px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.card input {
+  display: block;
+  width: 100%;
+  padding: 11px;
+  margin: 7px 0;
+  color: #eef5ff;
+  background: #091827;
+  border: 1px solid #294361;
+  border-radius: 7px;
+  font-size: 16px;
+  font-weight: 400;
+}
+
+.card input:focus-visible {
+  outline: 2px solid #4da0ff;
+}
+
+.card button {
+  width: 100%;
+  padding: 13px;
+  margin: 22px 0 6px;
+  font-size: 14px;
+}
+
+.card button:disabled, .dialog button:disabled {
+  opacity: .65;
+  cursor: wait;
+}
+
+.card footer {
+  margin-top: 16px;
+  text-align: center;
+}
+
+.card a {
+  color: #6eb5ff;
+}
+
+.card [role="alert"], .dialog [role="alert"] {
+  color: #ffabb3;
+}
+
+.dialog::backdrop {
+  background: rgba(7, 17, 31, .8);
+}
+
+.actions {
+  display: flex;
+  gap: 12px;
+  justify-content: flex-end;
+}

@@ -1,7 +1,11 @@
 node_modules
 .next
 out
-.env
-.env.local
-npm-debug.log*
+.env*
+dist/
+*.log
+*.tsbuildinfo
+coverage/
+playwright-report/
+test-results/
 .DS_Store

@@ -1,5 +1,6 @@
 "use client";
 
+import { useProfile } from "@/components/Session";
 import Link from "next/link";
 import Sidebar from "@/components/Sidebar";
 import {
@@ -23,6 +24,9 @@ import {
 } from "lucide-react";
 
 export default function Dashboard() {
+  const { displayName, role } = useProfile();
+  const names = displayName.split(/\s+/);
+  const initials = names.slice(0, 2).map(name => Array.from(name)[0]).join("").toUpperCase();
   const overallProgress = 65;
 
   return (
@@ -51,11 +55,11 @@ export default function Dashboard() {
             </button>
 
             <div className="profile">
-              <div className="profile-avatar">JK</div>
+              <div className="profile-avatar">{initials}</div>
 
               <div>
-                <strong>pranav langade</strong> 
-                <small>Trainee</small>
+                <strong>{displayName}</strong>
+                <small>{role[0] + role.slice(1).toLowerCase()}</small>
               </div>
             </div>
           </div>
@@ -72,7 +76,7 @@ export default function Dashboard() {
             <h2>
               Welcome back,
               <br />
-              <span>pranav!</span>
+              <span>{names[0]}!</span>
             </h2>
 
             <p>

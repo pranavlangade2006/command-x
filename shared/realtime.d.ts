@@ -1,0 +1,29 @@
+export type ExerciseStatus = "DRAFT" | "SCHEDULED" | "RUNNING" | "PAUSED" | "COMPLETED" | "CANCELLED";
+export type Meta = { eventId: string; timestamp: string };
+export type LiveState = Meta & {
+  exerciseId: string; version: number; status: ExerciseStatus; participantCount: number;
+  scheduledAt: string | null; startedAt: string | null; endedAt: string | null;
+  cancelledAt: string | null;
+};
+export type LivePresence = Meta & {
+  scope: "team" | "exercise"; id: string; revision: number;
+  online: number; instructors: number; onlineIds?: string[];
+};
+export type LiveError = "UNAUTHORIZED" | "FORBIDDEN" | "INVALID" | "LIMIT" | "UNAVAILABLE";
+export type Reply = { ok: true; state?: LiveState } | { ok: false; code: LiveError };
+export type Command = { exerciseId: string };
+export type StateEvent =
+  | "exercise:state" | "exercise:started" | "exercise:paused" | "exercise:resumed"
+  | "exercise:completed" | "exercise:cancelled" | "participant:joined"
+  | "participant:left" | "participant:status";
+
+export type ServerEvents = Record<StateEvent, (state: LiveState) => void> & {
+  "connection:ready": (message: Meta) => void;
+  "session:expired": (message: Meta) => void;
+  "connection:error": (message: Meta & { code: LiveError }) => void;
+  "presence:updated": (presence: LivePresence) => void;
+  "team:updated": (message: Meta & { teamId: string }) => void;
+  "workspace:refresh": (message: Meta) => void;
+};
+export type ClientEvents = Record<"exercise:join" | "exercise:leave" | "exercise:state",
+  (payload: Command, reply: (result: Reply) => void) => void>;

@@ -8,9 +8,11 @@ import {
   Users,
   GraduationCap,
   FileBarChart,
-  Settings,
   Shield,
 } from "lucide-react";
+
+import { useLive } from "./Live";
+import { AccountSettings, useProfile } from "./Session";
 
 const menu = [
   {
@@ -42,6 +44,8 @@ const menu = [
 
 export default function Sidebar() {
   const pathname = usePathname();
+  const { role } = useProfile();
+  const { view } = useLive();
 
   return (
     <aside className="sidebar">
@@ -60,6 +64,7 @@ export default function Sidebar() {
 
       <nav className="sidebar-nav">
         {menu.map((item) => {
+          if (item.href === "/instructor" && role === "TRAINEE") return null;
           const Icon = item.icon;
 
           const active =
@@ -86,17 +91,16 @@ export default function Sidebar() {
 
       <div className="sidebar-status">
         <div className="status-title">
-          <span className="online-dot" />
-          System Online
+          {view.status === "Online" && <span className="online-dot" />}
+          <span role="status" data-connection={view.status}>
+            {view.status === "Online" ? "System Online" : view.status}
+          </span>
         </div>
 
-        <p>Training environment ready</p>
+        <p>{view.status === "Online" ? "Training environment ready" : "Restoring live updates"}</p>
       </div>
 
-      <Link href="#" className="settings-link">
-        <Settings size={18} />
-        Settings
-      </Link>
+      <AccountSettings />
     </aside>
   );
 }
