@@ -126,7 +126,7 @@ Authentication and role guards default to protected access. `@Public()` opts out
 
 ## Teams, scenarios and exercises
 
-Task 03 uses the existing `command_x_db` on `127.0.0.1:35001`. No new environment variables are required. The current checkout already has both migrations and the development examples. For a checkout with only Task 01 installed, build and apply the additive migration with the original local accounts.
+Tasks 03–05 use the existing `command_x_db` on `127.0.0.1:35001`. No new environment variables are required. For an older checkout, build and apply pending migrations with the original local accounts. Existing seeded databases can skip the seed command.
 
 ```powershell
 Set-Location .\backend
@@ -195,10 +195,18 @@ The gateway checks the access cookie and origin, revalidates sessions and derive
 | API to client | `presence:updated`, `team:updated`, `workspace:refresh` | Distinct connected users, team changes and list refresh. Trainees receive only counts for exercise presence. |
 | API to client | `exercise:state`, `exercise:started`, `exercise:paused`, `exercise:resumed`, `exercise:completed`, `exercise:cancelled` | Versioned snapshots of the current exercise including status, times and participant count. |
 | API to client | `participant:joined`, `participant:left`, `participant:status` | Versioned updates after joining, withdrawal and configuration changes. |
+| API to client | `simulation:updated`, `simulation:started`, `simulation:ended`, `feed:status`, `feed:restored` | Authorized exercise watchers receive feed status without private rule details. |
+| API to client | `report:available`, `report:delivered` | Only the watching recipient receives a notice and the delivered copy after commit. |
 
 On reconnect the client rejoins open rooms and reloads permitted data. Snapshots replace missed intermediate states. Use the history API for the durable sequence. Presence, notifications and rate limits run in one API process. Multiple replicas would need shared coordination.
 
 Defaults are `WS_PING_MS=15000`, `WS_TIMEOUT_MS=10000`, `WS_SESSION_CHECK_MS=5000`, `WS_EVENTS_PER_MINUTE=120` per user and `WS_CONNECTIONS_PER_MINUTE=90` per IP. Maximum incoming message size is 4096 bytes. No additional environment values or migration are required.
+
+## Fictional communication simulation
+
+See [simulation setup, REST and Socket.IO contracts](SIMULATION.md) for the nine protected operations under `/api/v1/simulations/{exerciseId}`. Apply `20261230010000_simulation` with the guarded migration command before starting the API. It adds a per-exercise rule and optional fields on existing reports and communications. No database reset or reseeding is required.
+
+The `src/communications` module makes delivery decisions and recovers pending reports from MySQL. The instructor and administrator API keeps original records for review. Trainees can retrieve only their own delivered copies. The existing instructor preview is unchanged. Task 06 can consume the typed feed events and fetch state and history on reconnect.
 
 ## Checks from backend
 
@@ -214,6 +222,7 @@ npm.cmd run test:db
 npm.cmd run test:auth
 npm.cmd run test:management
 npm.cmd run test:live
+npm.cmd run test:simulation
 ```
 
 The default suite uses a temporary loopback listener and an unavailable database port. The live suite requires the migrated, seeded development database. It reads grants, constraints, fixture relations, Swagger and database health. Run `npm.cmd run build` separately at the repository root for Next.js. With Chrome installed and ports 3000 and 5001 free, run `npm.cmd run test:browser` from `backend`. It starts and closes its own API, production frontend and headless Chrome. Both authentication suites persist disabled test users, revoked sessions and security audit history on port 35001. They never reset tables.

@@ -17,6 +17,7 @@
     "test": "npm run build && node --test test/*.test.cjs",
     "test:db": "node --test test/database.live.cjs",
     "test:live": "node --test test/realtime.live.cjs",
+    "test:simulation": "node --test test/simulation.live.cjs",
     "test:management": "node --test test/management.live.cjs",
     "test:auth": "node --test test/auth.live.cjs",
     "test:browser": "node --test test/browser.live.cjs",

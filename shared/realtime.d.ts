@@ -17,7 +17,19 @@ export type StateEvent =
   | "exercise:completed" | "exercise:cancelled" | "participant:joined"
   | "participant:left" | "participant:status";
 
-export type ServerEvents = Record<StateEvent, (state: LiveState) => void> & {
+export type FeedStatus = "NORMAL" | "SIMULATED" | "UNAVAILABLE" | "PAUSED" | "STOPPED" | "WAITING";
+export type FeedEvent = "simulation:updated" | "simulation:started" | "simulation:ended"
+  | "feed:status" | "feed:restored";
+export type FeedState = Meta & { exerciseId: string; status: FeedStatus };
+export type ReportNotice = Meta & { exerciseId: string; reportId: string };
+export type DeliveredReport = {
+  id: string; exerciseId: string; source: string; title: string; content: string;
+  reliability: "LOW" | "MEDIUM" | "HIGH"; deliveredAt: string;
+};
+export type ServerEvents = Record<StateEvent, (state: LiveState) => void>
+  & Record<FeedEvent, (state: FeedState) => void> & {
+  "report:available": (notice: ReportNotice) => void;
+  "report:delivered": (report: ReportNotice & { report: DeliveredReport }) => void;
   "connection:ready": (message: Meta) => void;
   "session:expired": (message: Meta) => void;
   "connection:error": (message: Meta & { code: LiveError }) => void;

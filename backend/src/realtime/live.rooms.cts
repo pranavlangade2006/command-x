@@ -110,7 +110,7 @@ export class LiveRooms implements OnModuleDestroy {
           { status: { notIn: ['CANCELLED', 'COMPLETED'] } }, { id: { in: extra } },
         ] }] },
         select: {
-          id: true, status: true, version: true, scheduledAt: true, startedAt: true, endedAt: true,
+          id: true, instructorId: true, status: true, version: true, scheduledAt: true, startedAt: true, endedAt: true,
           cancelledAt: true, _count: { select: { participants: { where: { status: { not: 'WITHDRAWN' } } } } },
         },
       }),
@@ -138,6 +138,19 @@ export class LiveRooms implements OnModuleDestroy {
       if (!peer.connected) continue;
       const { groups, rows } = scopes.get(actor.user.id)!;
       const instructor = actor.user.role !== 'TRAINEE';
+      if (change?.kind === 'feed' || change?.kind === 'report') {
+        const id = change.kind === 'feed' ? change.state.exerciseId : change.notice.exerciseId;
+        const row = rows.get(id);
+        if (!row || !c.watched.has(id)) continue;
+        if (actor.user.role === 'INSTRUCTOR' && row.instructorId !== actor.user.id) continue;
+        if (change.kind === 'feed') {
+          peer.emit(change.name, change.state);
+        } else if (!instructor && actor.user.id === change.recipientId) {
+          peer.emit('report:available', change.notice);
+          peer.emit('report:delivered', { ...change.notice, report: change.report });
+        }
+        continue;
+      }
       let refresh = false;
       for (const id of c.teams) {
         if (groups.has(id)) continue;

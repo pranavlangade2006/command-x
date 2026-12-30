@@ -7,6 +7,7 @@ import {
 } from '../common/management.cjs';
 import type { Publish } from '../database/changes.cjs';
 import { PrismaService } from '../database/prisma.service.cjs';
+import { SimulationEngine } from '../communications/simulation.engine.cjs';
 import { snapshot } from '../scenarios/scenarios.service.cjs';
 import type { CreateExerciseDto, ExerciseQuery, UpdateExerciseDto } from './exercises.dto.cjs';
 
@@ -86,7 +87,7 @@ async function checkBusy(tx: Tx, ids: string[], exerciseId: string) {
 
 @Injectable()
 export class ExercisesService {
-  constructor(private readonly db: PrismaService) {}
+  constructor(private readonly db: PrismaService, private readonly simulation: SimulationEngine) {}
 
   async list(actor: Identity, query: ExerciseQuery) {
     const { page, limit, status, teamId } = query;
@@ -120,6 +121,7 @@ export class ExercisesService {
     const row = required(await this.db.exercise.findFirst({
       where: { id, ...visibility(actor) },
       select: { events: {
+        where: { NOT: { type: { startsWith: 'SIM_' } } },
         orderBy: [{ sequence: 'asc' }, { occurredAt: 'asc' }, { id: 'asc' }],
         select: { type: true, sequence: true, occurredAt: true, payload: actor.user.role !== 'TRAINEE' },
       } },
@@ -237,6 +239,7 @@ export class ExercisesService {
         where: { exerciseId_userId: { exerciseId: id, userId: actor.user.id } },
         data: { status: 'WITHDRAWN', leftAt: new Date() },
       });
+      await this.simulation.cancel(tx, row.id, this.simulation.now(), actor.user.id);
       await this.save(tx, publish, row, actor, 'LEFT');
       return { id };
     });
@@ -265,11 +268,13 @@ export class ExercisesService {
         await tx.exerciseParticipant.updateMany({ where: { exerciseId: id, ...active }, data: { status: 'FINISHED' } });
       }
       const now = new Date();
-      return this.save(tx, publish, row, actor, action === 'resume' ? 'RESUMED' : rule.to, {
+      const result = await this.save(tx, publish, row, actor, action === 'resume' ? 'RESUMED' : rule.to, {
         status: rule.to, startedAt: action === 'start' ? now : undefined,
         endedAt: action === 'complete' || (action === 'cancel' && row.startedAt) ? now : undefined,
         cancelledAt: action === 'cancel' ? now : undefined,
       });
+      await this.simulation.transition(tx, publish, row.id, rule.to);
+      return result;
     });
   }
 }

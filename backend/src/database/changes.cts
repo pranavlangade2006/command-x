@@ -1,6 +1,9 @@
 import type { ExerciseEvent } from '@prisma/client';
+import type { DeliveredReport, FeedEvent, FeedState, ReportNotice } from '../../../shared/realtime';
 
 export type Change =
+  | { kind: 'feed'; name: FeedEvent; state: FeedState }
+  | { kind: 'report'; notice: ReportNotice; recipientId: string; report: DeliveredReport }
   | { kind: 'exercise'; event: Pick<ExerciseEvent, 'exerciseId' | 'id' | 'sequence' | 'type' | 'occurredAt'> }
   | { kind: 'team'; teamId: string }
   | { kind: 'session'; userId: string };

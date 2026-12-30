@@ -63,6 +63,22 @@ enum ReportStatus {
   FINAL
 }
 
+enum SimulationType {
+  NORMAL
+  DELAYED
+  MISSING
+  CONTRADICTORY
+  UNAVAILABLE
+  INCOMPLETE
+}
+
+enum DeliveryStatus {
+  PENDING
+  DELIVERED
+  MISSING
+  CANCELLED
+}
+
 model User {
   id                String                @id @default(uuid()) @db.Char(36)
   email             String                @unique @db.VarChar(254)
@@ -192,6 +208,7 @@ model Exercise {
   participants       ExerciseParticipant[]
   communications     CommunicationEvent[]
   informationReports InformationReport[]
+  simulation         Simulation?
   events             ExerciseEvent[]
   afterActionReport  AfterActionReport?
   createdAt          DateTime              @default(now())
@@ -226,6 +243,7 @@ model ExerciseParticipant {
   communications CommunicationEvent[]
   decisions      Decision[]
   metrics        PerformanceMetric[]
+  receivedReports InformationReport[]
   createdAt      DateTime             @default(now())
   updatedAt      DateTime             @default(now()) @updatedAt
 
@@ -239,6 +257,8 @@ model CommunicationEvent {
   senderId   String?              @db.Char(36)
   channel    String               @db.VarChar(64)
   message    String               @db.Text
+  reportId   String?              @unique @db.Char(36)
+  report     InformationReport?   @relation(fields: [reportId], references: [id], onDelete: Restrict)
   occurredAt DateTime             @default(now())
   exercise   Exercise             @relation(fields: [exerciseId], references: [id], onDelete: Restrict)
   sender     ExerciseParticipant? @relation(fields: [exerciseId, senderId], references: [exerciseId, userId], onDelete: Restrict)
@@ -249,11 +269,39 @@ model CommunicationEvent {
   @@index([exerciseId, senderId])
 }
 
+model Simulation {
+  exerciseId         String         @id @db.Char(36)
+  exercise           Exercise       @relation(fields: [exerciseId], references: [id], onDelete: Restrict)
+  type               SimulationType
+  enabled            Boolean        @default(false)
+  active             Boolean        @default(false)
+  sources            Json
+  delayMs            Int            @default(0) @db.UnsignedInt
+  missingProbability Float          @default(0)
+  startsAt           DateTime?
+  endsAt             DateTime?
+  pausedAt           DateTime?
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @default(now()) @updatedAt
+
+  @@index([enabled, active, startsAt, endsAt])
+}
+
 model InformationReport {
   id          String      @id @default(uuid()) @db.Char(36)
   exerciseId  String      @db.Char(36)
   title       String      @db.VarChar(180)
   content     String      @db.Text
+  source      String?     @db.VarChar(80)
+  alternative String?     @db.Text
+  requestId   String?     @db.Char(36)
+  recipientId String?     @db.Char(36)
+  recipient   ExerciseParticipant? @relation(fields: [exerciseId, recipientId], references: [exerciseId, userId], onDelete: Restrict)
+  simulationType SimulationType?
+  deliveryStatus DeliveryStatus?
+  scheduledAt DateTime?
+  deliveredAt DateTime?
+  delivery    CommunicationEvent?
   reliability Reliability
   issuedAt    DateTime    @default(now())
   exercise    Exercise    @relation(fields: [exerciseId], references: [id], onDelete: Restrict)
@@ -261,6 +309,9 @@ model InformationReport {
   updatedAt   DateTime    @default(now()) @updatedAt
 
   @@index([exerciseId, issuedAt])
+  @@unique([exerciseId, requestId])
+  @@index([exerciseId, recipientId, deliveryStatus])
+  @@index([deliveryStatus, scheduledAt])
 }
 
 model Decision {

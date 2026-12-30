@@ -1,5 +1,34 @@
 # Command-X development progress
 
+## Phase 05 - Fictional communication simulation
+
+30 December 2026. Built on Task 04 commit `9416eba`. The [simulation guide](backend/SIMULATION.md) documents the nine protected REST operations, seven typed Socket.IO events, examples and timing rules. Swagger lists the operations under fictional simulations.
+
+- Added a per-exercise delivery rule with source filters, an optional time window, enable and disable actions, and explicit restoration. Normal, delayed, missing, contradictory, unavailable and incomplete information affect only fictional application reports.
+- Exercise owners with current team authority and administrators manage the feed. A trainee can read feed status and their own delivered copies. Report notifications are restricted to the authorized recipient watching the exercise. The ordinary lifecycle history excludes simulation records.
+- Applied only `20261230010000_simulation` on `command_x_db` at `127.0.0.1:35001`. Added Simulation and extended InformationReport and CommunicationEvent. ExerciseEvent keeps decisions and outcomes. All three migrations are current and Prisma found no drift. No reset or reseed was performed.
+- Exercise row locks serialize delivery with lifecycle actions. Pausing freezes remaining delay. Completion, cancellation and withdrawal cancel pending work. The worker recovers pending rows after restart. Unique request and communication keys prevent duplicate copies.
+
+### Verification
+
+All 43 tests passed with no failures. Both production builds, both TypeScript checks, both ESLint checks, Prisma validation, migration status and the schema comparison passed.
+
+| Suite | Passed |
+| --- | ---: |
+| Configuration and HTTP | 7 |
+| Database and Swagger | 4 |
+| Authentication | 6 |
+| Management | 6 |
+| Multiplayer | 6 |
+| Chrome | 2 |
+| Simulation | 12 |
+
+The simulation suite exercised two concurrent exercises with authenticated clients, including a revoked session. It checked source filtering, timing boundaries, report privacy, retries, concurrent sweeps, restoration, lifecycle transitions and recovery in a fresh Nest application. The deterministic clock was scoped to test exercises.
+
+### Task 06 handoff
+
+No frontend controls were added. Frontend pages, components and global CSS are unchanged. Use the [shared event types](shared/realtime.d.ts) and fetch authorized history on reconnect. Delivery means durable availability in the application. The existing single-process gateway does not replay missed notifications. No development blocker is known.
+
 ## Phase 04 - Real-time multiplayer
 
 30 December 2026. Tasks 01–04 are included together on `main`. The [backend guide](backend/README.md) covers startup, the live lobby, event payloads and configuration. The [shared contract](shared/realtime.d.ts) defines the event names and acknowledgement types.
