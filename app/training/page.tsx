@@ -2,26 +2,45 @@
 
 import { useState } from "react";
 import Sidebar from "@/components/Sidebar";
-import { intelligence } from "@/lib/data";
+import { useProfile } from "@/components/Session";
+import { useExerciseRoom } from "@/components/Live";
+import { Feedback, useWorkspace } from "@/components/Manager";
+import { TrainingReports } from "@/components/Feed";
+import { time } from "@/lib/management";
+import styles from "@/components/feed.module.css";
 
 export default function Training() {
-  const [decision, setDecision] = useState("");
-  const [confidence, setConfidence] = useState(50);
+  const { role } = useProfile();
+  const w = useWorkspace(false, true);
+  const [selected, setSelected] = useState("");
+  const exercises = role === "TRAINEE" ? w.exercises : [];
+  const current = exercises.find(e => e.id === selected)
+    ?? exercises.find(e => ["RUNNING", "PAUSED"].includes(e.status))
+    ?? exercises.find(e => e.status === "SCHEDULED") ?? exercises[0];
+  useExerciseRoom(current?.id);
+  const archived = current && ["COMPLETED", "CANCELLED"].includes(current.status);
 
   return (
     <div className="app-shell">
       <Sidebar />
 
-      <main className="main">
+      <main className={`main ${styles.page}`}>
         <header className="topbar">
           <div>
             <p className="eyebrow">TRAINEE MODE</p>
             <h1>Training Dashboard</h1>
-            <p className="muted">Scenario: Silent Network</p>
+            <p className="muted">{current ? "Scenario: " + current.scenario.title :
+              w.loading ? "Loading exercises…" : "No assigned exercises"}</p>
           </div>
-
-          <div className="timer">14:32</div>
+          {exercises.length > 1 && <select className={styles.picker} aria-label="Training exercise"
+            value={current?.id ?? ""} onChange={event => setSelected(event.target.value)}>
+            {exercises.map(e => <option key={e.id} value={e.id}>
+              {e.scenario.title} · {e.status} · {time(e.scheduledAt)}
+            </option>)}
+          </select>}
+          <div className="timer" role="status">{w.view.status}</div>
         </header>
+        {w.error && <Feedback workspace={w} />}
 
         <div className="training-layout">
           <section className="panel map-panel">
@@ -31,7 +50,9 @@ export default function Training() {
                 <p>Training map — synthetic environment</p>
               </div>
 
-              <span className="badge active">LIVE</span>
+              <span className={`badge ${current?.status === "RUNNING" ? "active" : "standby"}`}>
+                {current?.status ?? "IDLE"}
+              </span>
             </div>
 
             <div className="fake-map">
@@ -55,42 +76,22 @@ export default function Training() {
               </div>
             </div>
 
-            <div className="communication-status">
-              <div>
-                <span>Network</span>
-                <strong>DEGRADED</strong>
-              </div>
-
-              <div className="signal-bars">
-                <i />
-                <i />
-                <i />
-                <i />
-              </div>
-            </div>
-
-            <div className="uncertainty">
-              <span>Situational Uncertainty</span>
-              <strong>62%</strong>
-              <div className="progress">
-                <div style={{ width: "62%" }} />
-              </div>
-            </div>
-
-            <h3 className="section-title">Intelligence</h3>
-
-            {intelligence.map((item) => (
-              <div className="intel-card" key={item.id}>
-                <div>
-                  <strong>{item.title}</strong>
-                  <p>{item.text}</p>
-                </div>
-                <span>{item.reliability}</span>
-              </div>
-            ))}
+            {current ? <TrainingReports key={current.id} exercise={current} /> :
+              <p className="empty">{w.loading ? "Loading…" : "Reports appear here when you have an assignment."}</p>}
           </section>
         </div>
 
+        {archived ? <p className="event-log">Read-only exercise history</p> :
+          <DecisionPreview key={current?.id} />}
+      </main>
+    </div>
+  );
+}
+
+function DecisionPreview() {
+  const [decision, setDecision] = useState("");
+  const [confidence, setConfidence] = useState(50);
+  return (
         <section className="panel decision-panel">
           <div className="panel-header">
             <div>
@@ -138,7 +139,5 @@ export default function Training() {
             Submit Decision
           </button>
         </section>
-      </main>
-    </div>
   );
 }

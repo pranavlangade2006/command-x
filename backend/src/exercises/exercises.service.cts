@@ -239,7 +239,7 @@ export class ExercisesService {
         where: { exerciseId_userId: { exerciseId: id, userId: actor.user.id } },
         data: { status: 'WITHDRAWN', leftAt: new Date() },
       });
-      await this.simulation.cancel(tx, row.id, this.simulation.now(), actor.user.id);
+      await this.simulation.cancel(tx, row.id, this.simulation.now(), publish, actor.user.id);
       await this.save(tx, publish, row, actor, 'LEFT');
       return { id };
     });

@@ -45,6 +45,7 @@ export function projection(row: InformationReport, message: string): DeliveredRe
   return {
     id: row.id, exerciseId: row.exerciseId, title: row.title, source: row.source!,
     content: message, reliability: row.reliability, deliveredAt: row.deliveredAt!.toISOString(),
+    incomplete: row.simulationType === 'INCOMPLETE',
   };
 }
 
@@ -99,8 +100,9 @@ export class SimulationEngine implements OnModuleInit, OnModuleDestroy {
 
   async transition(tx: Tx, publish: Publish, exerciseId: string, status: ExerciseStatus) {
     const config = await tx.simulation.findUnique({ where: { exerciseId } });
-    if (!config) return;
     const now = this.now();
+    if (status === 'COMPLETED' || status === 'CANCELLED') await this.cancel(tx, exerciseId, now, publish);
+    if (!config) return;
     if (status === 'PAUSED') {
       await tx.simulation.update({ where: { exerciseId }, data: { pausedAt: now } });
     } else if (status === 'RUNNING' && config.pausedAt) {
@@ -111,17 +113,19 @@ export class SimulationEngine implements OnModuleInit, OnModuleDestroy {
         WHERE exerciseId = ${exerciseId} AND deliveryStatus = 'PENDING' AND simulationType = 'DELAYED'`;
       await tx.simulation.update({ where: { exerciseId }, data: { pausedAt: null } });
     } else if (status === 'COMPLETED' || status === 'CANCELLED') {
-      await this.cancel(tx, exerciseId, now);
       await tx.simulation.update({ where: { exerciseId }, data: { enabled: false, pausedAt: null } });
     }
     await this.reconcile(tx, publish, config, status, now, 'lifecycle');
   }
 
-  async cancel(tx: Tx, exerciseId: string, now: Date, recipientId?: string) {
+  async cancel(tx: Tx, exerciseId: string, now: Date, publish: Publish, recipientId?: string) {
     const { count } = await tx.informationReport.updateMany({
       where: { exerciseId, recipientId, deliveryStatus: 'PENDING' }, data: { deliveryStatus: 'CANCELLED' },
     });
-    if (count) await logEvent(tx, exerciseId, 'CANCELLED', now, { count, recipientId: recipientId ?? null });
+    if (count) {
+      const event = await logEvent(tx, exerciseId, 'CANCELLED', now, { count, recipientId: recipientId ?? null });
+      publish({ kind: 'monitor', exerciseId, eventId: event.id, timestamp: now.toISOString() });
+    }
   }
 
   async deliver(tx: Tx, publish: Publish, row: InformationReport, now: Date) {
@@ -131,7 +135,7 @@ export class SimulationEngine implements OnModuleInit, OnModuleDestroy {
       exerciseId, userId: recipientId, status: { in: ['ASSIGNED', 'JOINED'] },
       user: { status: 'ACTIVE', role: 'TRAINEE' },
     } });
-    if (!eligible) return this.cancel(tx, exerciseId, now, recipientId);
+    if (!eligible) return this.cancel(tx, exerciseId, now, publish, recipientId);
     const claim = await tx.informationReport.updateMany({
       where: { id, exerciseId, deliveryStatus: 'PENDING' },
       data: { deliveryStatus: 'DELIVERED', deliveredAt: now },

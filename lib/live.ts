@@ -1,6 +1,6 @@
 import { io, type Socket } from "socket.io-client";
 import type {
-  ClientEvents, LivePresence, LiveState, ServerEvents, StateEvent,
+  ClientEvents, LivePresence, LiveState, ServerEvents, StateEvent, FeedState, MonitorUpdate, DeliveredReport, ReportNotice,
 } from "@/shared/realtime";
 import { restore } from "./session";
 
@@ -11,6 +11,11 @@ export type LiveView = {
 };
 export const initial: LiveView = { status: "Connecting", presence: {} };
 type Signal = { kind: "state"; state: LiveState } | { kind: "reload"; teamId?: string };
+type FeedSignal =
+  | { kind: "joined" }
+  | { kind: "change"; data: FeedState | MonitorUpdate }
+  | { kind: "available"; data: ReportNotice }
+  | { kind: "delivered"; data: DeliveredReport };
 const states: StateEvent[] = [
   "exercise:state", "exercise:started", "exercise:paused", "exercise:resumed", "exercise:completed",
   "exercise:cancelled", "participant:joined", "participant:left", "participant:status",
@@ -19,6 +24,7 @@ const states: StateEvent[] = [
 export class LiveClient {
   private socket?: Socket<ServerEvents, ClientEvents>;
   private listeners = new Set<(event: Signal) => void>();
+  private feeds = new Map<string, Set<(event: FeedSignal) => void>>();
   private watched = new Map<string, number>();
   private versions = new Map<string, number>();
   private ready = false;
@@ -30,6 +36,20 @@ export class LiveClient {
 
   private signal(event: Signal) {
     this.listeners.forEach(listener => listener(event));
+  }
+
+  subscribeFeed(id: string, listener: (event: FeedSignal) => void) {
+    const listeners = this.feeds.get(id) ?? new Set();
+    listeners.add(listener);
+    this.feeds.set(id, listeners);
+    return () => {
+      listeners.delete(listener);
+      if (!listeners.size) this.feeds.delete(id);
+    };
+  }
+
+  private feed(id: string, event: FeedSignal) {
+    if (this.watched.has(id)) this.feeds.get(id)?.forEach(handler => handler(event));
   }
 
   private accept = (state: LiveState) => {
@@ -46,7 +66,10 @@ export class LiveClient {
       if (socket !== this.socket || !this.watched.has(exerciseId)) return;
       if (error) {
         if (socket.connected) socket.io.engine.close();
-      } else if (reply.ok && reply.state) this.accept(reply.state);
+      } else if (reply.ok && reply.state) {
+        this.accept(reply.state);
+        this.feed(exerciseId, { kind: "joined" });
+      }
       else this.signal({ kind: "reload" });
     });
   }
@@ -147,6 +170,14 @@ export class LiveClient {
       update(view);
     });
     states.forEach(name => socket.on(name, this.accept));
+    const change = (data: FeedState | MonitorUpdate) => this.feed(data.exerciseId, { kind: "change", data });
+    socket.on("simulation:updated", change);
+    socket.on("simulation:started", change);
+    socket.on("simulation:ended", change);
+    socket.on("feed:status", change);
+    socket.on("feed:restored", change);
+    socket.on("report:available", data => this.feed(data.exerciseId, { kind: "available", data }));
+    socket.on("report:delivered", data => this.feed(data.exerciseId, { kind: "delivered", data: data.report }));
     const offline = () => { socket.disconnect(); this.ready = false; status("Offline"); };
     const online = () => { if (!socket.connected) socket.connect(); };
     window.addEventListener("offline", offline);

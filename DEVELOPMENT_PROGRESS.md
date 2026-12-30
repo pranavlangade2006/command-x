@@ -1,5 +1,25 @@
 # Command-X development progress
 
+## Phase 06 - Instructor controls and live trainee information feeds
+
+30 December 2026. Built on Task 05 commit `2c501e3`. See the [frontend integration guide](FRONTEND_INTEGRATION.md) for usage and the [simulation reference](backend/SIMULATION.md) for API and WebSocket payloads.
+
+### Completed work
+
+- Connected the Instructor presets to the existing simulation routes. Owners and administrators select an exercise, edit a rule, enable or disable it, restore delivery and compose fictional reports. Confirmation dialogs precede changes. The monitor shows connected participants, counts, delivery history and timestamped simulation activity.
+- One or multiple recipients can be selected. Each copy uses its own retry UUID. Optional `releaseAt` is validated server-side and preserved during restoration. Existing issue and delivery fields are sufficient. No new migration, reseeding or reset was required.
+- Training joins the selected exercise and loads authorized history. The Communication panel shows availability, newest deliveries, details, reliability, completeness, unread indicators and the latest lifecycle update. Read flags synchronize across tabs. Completed and cancelled assignments are read-only.
+- Reused all seven feed events. The manager-only report refresh variant carries no report text. Trainees receive only their delivered projection. Room rejoin triggers synchronization, stale reads are ignored and report IDs prevent duplicates.
+- Kept the original Situation Overview, grid, typography and global stylesheet. New styles are scoped. Decision recording and exercise timers remain outside this phase.
+
+### Verification and handoff
+
+All 46 tests passed, including the previous 43. Configuration and HTTP passed 7, database 4, authentication 6, management 6, multiplayer 6, simulation 14 and Chrome 3. Both production builds, TypeScript checks, lint checks and Prisma validation passed. The three migrations are current on `command_x_db` at `127.0.0.1:35001`. Schema comparison found no drift.
+
+Chrome exercised one instructor and two separate trainee sessions, including a second tab, mobile width, scoped access, delayed and missing reports, conflicting and incomplete copies, a temporary blackout, restoration, scheduled delivery protection, reconnect, reload and completed history. Reviewed local screenshots and verified global CSS against the previous commit.
+
+Ready for Task 07. Group sending uses separate recipient requests and can partially succeed. Read flags are local to the browser. The Task 05 single-process delivery gateway remains in use.
+
 ## Phase 05 - Fictional communication simulation
 
 30 December 2026. Built on Task 04 commit `9416eba`. The [simulation guide](backend/SIMULATION.md) documents the nine protected REST operations, seven typed Socket.IO events, examples and timing rules. Swagger lists the operations under fictional simulations.

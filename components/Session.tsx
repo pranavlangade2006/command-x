@@ -21,7 +21,7 @@ export function SessionProvider({ profile, children }: {
         if (response.status === 401) location.replace("/login");
         if (response.ok) {
           const current: Profile = await response.json();
-          if (current.role !== profile.role || current.displayName !== profile.displayName) {
+          if (current.id !== profile.id || current.role !== profile.role || current.displayName !== profile.displayName) {
             location.reload();
           }
         }

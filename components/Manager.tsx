@@ -5,7 +5,7 @@ import { all, type Exercise, type List, type Scenario, type Team } from "@/lib/m
 import { useLive } from "./Live";
 import styles from "./management.module.css";
 
-export function useWorkspace(library = false) {
+export function useWorkspace(library = false, exercisesOnly = false) {
   const { client, view } = useLive();
   const request = useRef(0);
   const [teams, setTeams] = useState<List<Team>>({ items: [], total: 0 });
@@ -17,10 +17,10 @@ export function useWorkspace(library = false) {
   const reload = useCallback(async () => {
     const generation = ++request.current;
     const [groups, sessions, catalog] = await Promise.all([
-      all<Team>("teams"), all<Exercise>("exercises"), library ? all<Scenario>("scenarios") : null,
+      exercisesOnly ? null : all<Team>("teams"), all<Exercise>("exercises"), library ? all<Scenario>("scenarios") : null,
     ]);
     if (request.current !== generation) return;
-    setTeams(groups);
+    if (groups) setTeams(groups);
     setExercises(previous => {
       const latest = new Map(previous.map(item => [item.id, item]));
       return sessions.items.map(item => {
@@ -29,7 +29,7 @@ export function useWorkspace(library = false) {
       });
     });
     if (catalog) setScenarios(catalog.items);
-  }, [library]);
+  }, [library, exercisesOnly]);
   const run = useCallback(async (work: () => Promise<unknown>) => {
     setBusy(true);
     setError("");
@@ -48,6 +48,7 @@ export function useWorkspace(library = false) {
     let timer: number | undefined;
     const unsubscribe = client.subscribe(signal => {
       if (signal.kind === "reload") {
+        if (exercisesOnly && signal.teamId) return;
         window.clearTimeout(timer);
         timer = window.setTimeout(() => {
           reload().catch(() => setError("Could not synchronize. Refresh to try again."));
@@ -64,7 +65,7 @@ export function useWorkspace(library = false) {
       window.clearTimeout(timer);
       request.current++;
     };
-  }, [client, reload]);
+  }, [client, reload, exercisesOnly]);
   return { teams, scenarios, exercises, loading, busy, error, run, reload, setError, view };
 }
 

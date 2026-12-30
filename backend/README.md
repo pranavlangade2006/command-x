@@ -144,7 +144,7 @@ On a new database, provision the development accounts before the first seed to a
 - On **Team**, open **Manage teams** or select a team row to edit details, assign an instructor, add a registered trainee by email, remove a member, or issue an invitation. Trainees use **Teams and exercises** to enter codes, view assigned exercises or leave. Online counts distinct connected trainees across visible teams. Multiple tabs count once.
 - On **Instructor**, open **Scenarios** and choose **New scenario**. Enter fictional content, one objective and information source per line, then save and publish. Editing a published scenario returns it to draft. Published scenarios are reusable by other instructors through duplication.
 - Open **Exercises** to select a published scenario, one or more teams, eligible trainees and an optional local schedule. An empty schedule creates a draft. Set a future schedule to enable manual start. The schedule is a planned time. Instructors can start early. There is no automatic timer.
-- Open a monitoring row to view participants, history and lifecycle controls. The percentage measures assigned or joined participants against snapshot capacity. Roster and lifecycle changes appear automatically. The event injection preview stays local.
+- Open a monitoring row to view participants, history and lifecycle controls. The percentage measures assigned or joined participants against snapshot capacity. Roster and lifecycle changes appear automatically. Select an exercise to configure the feed and send fictional reports through the [live dashboards](../FRONTEND_INTEGRATION.md).
 
 ### API reference
 
@@ -178,7 +178,7 @@ All paths are under `/api/v1`. Use the authentication and CSRF headers described
 
 Transition bodies can include `version` to reject stale requests. Clients should reload after a 409 conflict. Ordered team locks, exercise row locks and participant checks prevent oversubscription and simultaneous running or paused assignments. MySQL retains the original ACTIVE enum value, mapped to RUNNING by Prisma. Terminal records are read-only. Every exercise mutation writes its versioned ExerciseEvent and AuditLog in the same transaction. Later consumers can use the per-exercise sequence for ordered delivery. Existing event rows retain their original timestamps and can have a null sequence.
 
-Run `npm.cmd run test:management` for live API tests. The Chrome suite also runs an instructor and a trainee in separate contexts. The tests use unique development records and preserve history. Archived test teams and scenarios, completed or cancelled exercises, disabled test users and audit records remain in the database.
+Run `npm.cmd run test:management` for live API tests. The Chrome suite exercises one instructor and two trainees in independent contexts. The tests use unique development records and preserve history. Archived test teams and scenarios, completed or cancelled exercises, disabled test users and audit records remain in the database.
 
 ## Real-time multiplayer
 
@@ -195,7 +195,7 @@ The gateway checks the access cookie and origin, revalidates sessions and derive
 | API to client | `presence:updated`, `team:updated`, `workspace:refresh` | Distinct connected users, team changes and list refresh. Trainees receive only counts for exercise presence. |
 | API to client | `exercise:state`, `exercise:started`, `exercise:paused`, `exercise:resumed`, `exercise:completed`, `exercise:cancelled` | Versioned snapshots of the current exercise including status, times and participant count. |
 | API to client | `participant:joined`, `participant:left`, `participant:status` | Versioned updates after joining, withdrawal and configuration changes. |
-| API to client | `simulation:updated`, `simulation:started`, `simulation:ended`, `feed:status`, `feed:restored` | Authorized exercise watchers receive feed status without private rule details. |
+| API to client | `simulation:updated`, `simulation:started`, `simulation:ended`, `feed:status`, `feed:restored` | Authorized exercise watchers receive feed status without private rule details. Managers also receive `simulation:updated` with `refresh: "reports"` when their report log changes. |
 | API to client | `report:available`, `report:delivered` | Only the watching recipient receives a notice and the delivered copy after commit. |
 
 On reconnect the client rejoins open rooms and reloads permitted data. Snapshots replace missed intermediate states. Use the history API for the durable sequence. Presence, notifications and rate limits run in one API process. Multiple replicas would need shared coordination.
@@ -206,7 +206,7 @@ Defaults are `WS_PING_MS=15000`, `WS_TIMEOUT_MS=10000`, `WS_SESSION_CHECK_MS=500
 
 See [simulation setup, REST and Socket.IO contracts](SIMULATION.md) for the nine protected operations under `/api/v1/simulations/{exerciseId}`. Apply `20261230010000_simulation` with the guarded migration command before starting the API. It adds a per-exercise rule and optional fields on existing reports and communications. No database reset or reseeding is required.
 
-The `src/communications` module makes delivery decisions and recovers pending reports from MySQL. The instructor and administrator API keeps original records for review. Trainees can retrieve only their own delivered copies. The existing instructor preview is unchanged. Task 06 can consume the typed feed events and fetch state and history on reconnect.
+The `src/communications` module makes delivery decisions and recovers pending reports from MySQL. The instructor and administrator API keeps original records for review. Trainees can retrieve only their own delivered copies. Task 06 uses the existing issue and schedule timestamps for optional `releaseAt` values. No further migration is needed. See the [frontend workflow](../FRONTEND_INTEGRATION.md) for selection, read indicators and reconnect behavior.
 
 ## Checks from backend
 

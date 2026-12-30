@@ -65,9 +65,9 @@ export class SimulationService {
         ? await tx.simulation.update({ where: { exerciseId }, data })
         : await tx.simulation.create({ data: { exerciseId, ...data, pausedAt: status === 'PAUSED' ? now : null } });
       if (action === 'restore') {
-        // Wake held reports for the next sweep. The event log retains the original due time.
-        await tx.informationReport.updateMany({ where: { exerciseId, deliveryStatus: 'PENDING' },
-          data: { scheduledAt: now } });
+        // Clear simulated holds without releasing an instructor's scheduled copy early.
+        await tx.$executeRaw`UPDATE InformationReport SET scheduledAt = GREATEST(issuedAt, ${now}), updatedAt = ${now}
+          WHERE exerciseId = ${exerciseId} AND deliveryStatus = 'PENDING'`;
       }
       await logEvent(tx, exerciseId, action.toUpperCase(), now, {
         ...data, startsAt: data.startsAt?.toISOString() ?? null, endsAt: data.endsAt?.toISOString() ?? null,
@@ -96,10 +96,12 @@ export class SimulationService {
         title: dto.title, source: dto.source, content: dto.content,
         alternative: dto.alternative ?? null, reliability: dto.reliability ?? 'MEDIUM',
       } as const;
+      const release = date(dto.releaseAt);
       const existing = await tx.informationReport.findUnique({
         where: { exerciseId_requestId: { exerciseId, requestId: input.requestId } },
       });
       if (existing) {
+        if ((release ?? existing.createdAt).getTime() !== existing.issuedAt.getTime()) throw new ConflictException();
         if (Object.entries(input).some(([k, v]) => existing[k as keyof typeof input] !== v)) throw new ConflictException();
         return existing;
       }
@@ -108,18 +110,21 @@ export class SimulationService {
         user: { role: 'TRAINEE', status: 'ACTIVE' },
       } }));
       const now = this.engine.now();
+      if (release && release <= now) throw new BadRequestException();
       if (simulation) await this.engine.reconcile(tx, publish, simulation, status, now);
       const decision = plan(simulation, dto, now, this.engine.sample());
-      const row = await tx.informationReport.create({ data: { ...input, ...decision, issuedAt: now, createdAt: now } });
-      await logEvent(tx, exerciseId, 'REPORT', now, {
+      if (release && release > decision.scheduledAt) decision.scheduledAt = release;
+      const row = await tx.informationReport.create({ data: { ...input, ...decision, issuedAt: release ?? now, createdAt: now } });
+      const event = await logEvent(tx, exerciseId, 'REPORT', now, {
         reportId: row.id, recipientId: input.recipientId, actorId: actor.user.id, ...decision,
-        scheduledAt: decision.scheduledAt.toISOString(),
+        scheduledAt: decision.scheduledAt.toISOString(), releaseAt: release?.toISOString() ?? null,
       });
       await audit(tx, 'SIMULATION_REPORT', actor.user.id, row.id, 'InformationReport');
       if (decision.deliveryStatus === 'PENDING' && decision.scheduledAt <= now) {
         await this.engine.deliver(tx, publish, row, this.engine.now());
         return tx.informationReport.findUniqueOrThrow({ where: { id: row.id } });
       }
+      publish({ kind: 'monitor', exerciseId, eventId: event.id, timestamp: now.toISOString() });
       return row;
     });
   }
@@ -128,7 +133,7 @@ export class SimulationService {
     const trainee = actor.user.role === 'TRAINEE';
     const exercise = required(await this.db.exercise.findFirst({ where: scope(actor, id),
       select: { informationReports: {
-        ...paging(page), orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        ...paging(page), orderBy: [trainee ? { deliveredAt: 'desc' } : { createdAt: 'desc' }, { id: 'desc' }],
         where: trainee ? { recipientId: actor.user.id, deliveryStatus: 'DELIVERED', delivery: { isNot: null } }
           : { recipientId: { not: null } },
         include: { delivery: { select: { message: true } } },

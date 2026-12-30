@@ -25,7 +25,7 @@ async function logout(page) {
 }
 
 test('real Chrome registration, restoration, protected navigation, logout and instructor login',
-  { timeout: 180000 }, async t => {
+  { timeout: 300000 }, async t => {
     const fx = fixtures();
     const api = await createApp();
     let web, browser;
@@ -69,6 +69,8 @@ test('real Chrome registration, restoration, protected navigation, logout and in
       if (process.env.CX_VISUAL_CHECK) await page.screenshot({ path: '.local/dashboard.png' });
       await open(page, '/instructor');
       await page.waitForURL(origin + '/dashboard');
+      // Finish the redirected page's handshake before expiring its access cookie.
+      await page.locator('[data-connection="Online"]').waitFor();
       await context.clearCookies({ name: 'cx_access' });
       await open(page, '/training');
       await page.waitForURL(origin + '/training');
@@ -83,6 +85,8 @@ test('real Chrome registration, restoration, protected navigation, logout and in
       await page.getByRole('heading', { name: 'Instructor Dashboard' }).waitFor();
       await t.test('team invitations, scenario publication and exercise lifecycle', () =>
         require('./workflow.cjs').workflow({ browser, page, accounts: fx.accounts, login, open }));
+      await t.test('instructor controls and independent live training feeds', () =>
+        require('./feed-workflow.cjs').feedWorkflow({ browser, page, accounts: fx.accounts, login, open }));
       await logout(page);
       await page.setViewportSize({ width: 390, height: 844 });
       await page.getByLabel('Email').waitFor();

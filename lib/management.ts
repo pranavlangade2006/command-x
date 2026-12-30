@@ -13,7 +13,7 @@ export type Scenario = {
 };
 export type Exercise = {
   id: string; scenario: Scenario; teamId: string; teamIds: string[]; joinCode?: string;
-  status: string; scheduledAt: string | null; participantCount: number; version: number;
+  status: string; scheduledAt: string | null; participantCount: number; version: number; instructorId?: string;
 };
 export type History = { type: string; occurredAt: string };
 export type List<T> = { items: T[]; total: number; memberCount?: number; online?: number };

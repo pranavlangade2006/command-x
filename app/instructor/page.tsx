@@ -1,8 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Sidebar from "@/components/Sidebar";
 import { useExerciseRoom } from "@/components/Live";
+import { useProfile } from "@/components/Session";
+import { useSnapshot } from "@/components/Feed";
+import { SimulationControls, SimulationPresets, ActivityLog } from "@/components/SimulationControls";
+import { monitor, participants } from "@/lib/feeds";
+import { time } from "@/lib/management";
+import feedStyles from "@/components/feed.module.css";
 import { Feedback, Manager, useWorkspace } from "@/components/Manager";
 import ExerciseEditor, { transition } from "@/components/ExerciseEditor";
 import ScenarioEditor from "@/components/ScenarioEditor";
@@ -10,29 +16,44 @@ import styles from "@/components/management.module.css";
 
 export default function Instructor() {
   const w = useWorkspace(true);
+  const profile = useProfile();
   const [scenarioId, setScenarioId] = useState("");
   const [exerciseId, setExerciseId] = useState<string | null>(null);
   const [dialog, setDialog] = useState<"library" | "exercise" | null>(null);
   const [difficulty, setDifficulty] = useState("");
   const scenarios = w.scenarios.filter(s => !difficulty || s.difficulty === difficulty);
-  const selected = scenarios.find(s => s.id === scenarioId) ?? scenarios[0];
+  const active = w.exercises.find(e => ["RUNNING", "PAUSED"].includes(e.status) &&
+    (profile.role === "ADMIN" || e.instructorId === profile.id));
+  const selected = scenarios.find(s => s.id === scenarioId) ??
+    scenarios.find(s => s.id === active?.scenario.id) ?? scenarios[0];
   const current = exerciseId === null
-    ? w.exercises.find(e => e.scenario.id === selected?.id && !["CANCELLED", "COMPLETED"].includes(e.status))
+    ? (!scenarioId && !difficulty ? active : undefined) ??
+      w.exercises.find(e => e.scenario.id === selected?.id && !["CANCELLED", "COMPLETED"].includes(e.status))
     : w.exercises.find(e => e.id === exerciseId);
   const presence = useExerciseRoom(current?.id);
   const running = current && ["RUNNING", "PAUSED"].includes(current.status);
+  useEffect(() => {
+    // Keep the same log visible after a live completion, even with more sessions scheduled.
+    if (exerciseId === null && current && running) {
+      setExerciseId(current.id);
+      setScenarioId(current.scenario.id);
+    }
+  }, [exerciseId, current, running]);
   const monitoring = w.exercises.filter(e => !["CANCELLED", "COMPLETED"].includes(e.status));
-  const [events, setEvents] = useState<string[]>([]);
-
-  function injectEvent(event: string) {
-    setEvents((old) => [event, ...old]);
+  const owner = current && (profile.role === "ADMIN" || current.instructorId === profile.id);
+  const activity = useSnapshot(owner ? current.id : undefined, current?.version ?? 0, monitor, "manager");
+  const roster = useSnapshot(current?.id, current?.version ?? 0, participants, "roster");
+  function choose(id: string) {
+    setExerciseId(id);
+    const chosen = w.exercises.find(e => e.id === id);
+    if (chosen) { setScenarioId(chosen.scenario.id); setDifficulty(""); }
   }
 
   return (
     <div className="app-shell">
       <Sidebar />
 
-      <main className="main">
+      <main className={`main ${feedStyles.page}`}>
         <header className="topbar">
           <div>
             <p className="eyebrow">INSTRUCTOR MODE</p>
@@ -65,11 +86,7 @@ export default function Instructor() {
             select={id => { setScenarioId(id); setDifficulty(""); setExerciseId(null); }} />
           : <ExerciseEditor key={current ? current.id + current.version : "new"}
             workspace={w} current={current} scenarioId={selected?.id ?? ""}
-            select={id => {
-              setExerciseId(id);
-              const chosen = w.exercises.find(e => e.id === id);
-              if (chosen) { setScenarioId(chosen.scenario.id); setDifficulty(""); }
-            }} />}
+            select={choose} />}
         </Manager> : <Feedback workspace={w} />}
 
         <div className="dashboard-grid">
@@ -94,25 +111,36 @@ export default function Instructor() {
               <option value="HARD">Hard</option>
             </select>
 
-            <div className="event-grid">
-              {[
-                "Communication Delay",
-                "Signal Dropout",
-                "Conflicting Report",
-                "Information Blackout"
-              ].map((event) => (
-                <button
-                  key={event}
-                  onClick={() => injectEvent(event)}
-                >
-                  + {event}
-                </button>
-              ))}
-            </div>
+            {!!w.exercises.length && <>
+              <label className="field-label" htmlFor="monitored">Selected exercise</label>
+              <select id="monitored" value={current?.id ?? ""} onChange={e => choose(e.target.value)}>
+                <option value="">Choose an exercise</option>
+                {w.exercises.map(e => <option value={e.id} key={e.id}>
+                  {e.scenario.title} · {e.status} · {time(e.scheduledAt)}
+                </option>)}
+              </select>
+            </>}
+            {activity.error ? <p role="alert">{activity.error} <button className="primary-button" onClick={activity.reload}>Retry</button></p>
+              : current && owner && activity.data
+                ? <SimulationControls key={current.id} exercise={current} workspace={w} monitor={activity.data} people={roster.data ?? []} />
+                : <><SimulationPresets />{current && <p className="empty">
+                  {owner ? "Loading controls…" : "Only the exercise owner or an administrator can manage this feed."}
+                </p>}</>}
           </section>
 
           <section className="panel">
             <h2>Trainee Monitoring</h2>
+            {current && <div className={feedStyles.summary}>
+              <strong>{current.scenario.title} · {current.status}</strong>
+              {roster.error && <p role="alert">{roster.error} <button onClick={roster.reload}>Retry</button></p>}
+              <div className={feedStyles.list}>
+                {roster.data?.map(person => <div key={person.id} className={styles.row}>
+                  {person.displayName}
+                  <span>{!presence ? w.view.status === "Online" ? "Connecting" : w.view.status :
+                    presence.onlineIds?.includes(person.id) ? "Online" : "Offline"}</span>
+                </div>)}
+              </div>
+            </div>}
 
             {!w.loading && !monitoring.length && <p className="empty">No open exercises.</p>}
             {monitoring.map(exercise => {
@@ -128,7 +156,7 @@ export default function Instructor() {
                   }}>
                   <div>
                     <strong>{exercise.scenario.title}</strong>
-                    <span>{exercise.participantCount} trainees{current?.id === exercise.id && presence
+                    <span>{exercise.participantCount} {exercise.participantCount === 1 ? "trainee" : "trainees"}{current?.id === exercise.id && presence
                       ? " / " + presence.online + " online" : ""}</span>
                   </div>
 
@@ -151,16 +179,8 @@ export default function Instructor() {
         <section className="panel">
           <h2>Injected Events</h2>
 
-          {events.length === 0 ? (
-            <p className="empty">No events injected yet.</p>
-          ) : (
-            events.map((event, index) => (
-              <div className="event-log" key={index}>
-                <span>EVENT</span>
-                {event}
-              </div>
-            ))
-          )}
+          {owner && activity.data ? <ActivityLog monitor={activity.data} people={roster.data ?? []} />
+            : <p className="empty">No events to display.</p>}
         </section>
       </main>
     </div>

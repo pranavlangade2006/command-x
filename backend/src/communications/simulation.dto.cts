@@ -39,6 +39,10 @@ export class SimulationDto {
 export class UpdateSimulationDto extends PartialType(SimulationDto, { skipNullProperties: false }) {}
 
 export class ReportDto {
+  @ApiPropertyOptional({ format: 'date-time', description: 'Earliest release time, with an explicit UTC offset' })
+  @optional() @IsDateString({ strict: true }) @Matches(/T.*(Z|[+-]\d\d:\d\d)$/)
+  releaseAt?: string;
+
   @ApiProperty({ format: 'uuid', description: 'Unique per exercise. Reuse for identical retries.' })
   @IsUUID() requestId!: string;
 

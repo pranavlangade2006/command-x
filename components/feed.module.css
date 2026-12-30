@@ -1,0 +1,20 @@
+.page { min-width: 0; overflow-wrap: anywhere; }
+.page :global(.panel), .page :global(.topbar) > * { min-width: 0; }
+.page :global(.topbar) { gap: 12px; flex-wrap: wrap; }
+.page :global(.monitor-row) { flex-wrap: wrap; }
+.page :global(.monitor-row) strong { display: block; font-size: 12px; }
+.page button:disabled { opacity: .55; cursor: default; }
+.page summary { cursor: pointer; }
+.picker { width: min(310px, 100%); font-size: 12px; }
+.summary { font-size: 12px; color: #a0b2ca; line-height: 1.6; margin: 14px 0; }
+.list { max-height: 300px; overflow-y: auto; }
+.list p { white-space: pre-wrap; }
+.report small { display: block; margin-top: 5px; font-size: 10px; color: #8da0b4; }
+.report p { color: #a0b2ca; font-size: 12px; line-height: 1.6; margin: 0 12px 14px; }
+.report b { color: #63adff; font-size: 10px; }
+.report summary > span:last-child { flex-shrink: 0; }
+@media (max-width: 700px) {
+  .picker { width: 100%; order: 3; }
+  .page :global(.topbar) h1 { font-size: 23px; }
+  .page :global(.panel-header) { gap: 8px; }
+}

@@ -21,13 +21,15 @@ export type FeedStatus = "NORMAL" | "SIMULATED" | "UNAVAILABLE" | "PAUSED" | "ST
 export type FeedEvent = "simulation:updated" | "simulation:started" | "simulation:ended"
   | "feed:status" | "feed:restored";
 export type FeedState = Meta & { exerciseId: string; status: FeedStatus };
+export type MonitorUpdate = Meta & { exerciseId: string; refresh: "reports" };
 export type ReportNotice = Meta & { exerciseId: string; reportId: string };
 export type DeliveredReport = {
   id: string; exerciseId: string; source: string; title: string; content: string;
-  reliability: "LOW" | "MEDIUM" | "HIGH"; deliveredAt: string;
+  reliability: "LOW" | "MEDIUM" | "HIGH"; deliveredAt: string; incomplete: boolean;
 };
 export type ServerEvents = Record<StateEvent, (state: LiveState) => void>
-  & Record<FeedEvent, (state: FeedState) => void> & {
+  & Record<Exclude<FeedEvent, "simulation:updated">, (state: FeedState) => void> & {
+  "simulation:updated": (message: FeedState | MonitorUpdate) => void;
   "report:available": (notice: ReportNotice) => void;
   "report:delivered": (report: ReportNotice & { report: DeliveredReport }) => void;
   "connection:ready": (message: Meta) => void;

@@ -171,6 +171,32 @@ test('concurrent exercises and delayed report privacy until the exact due time',
   assert.ok(!(await get(a.first, exercise(a) + '/history')).some(e => e.type.startsWith('SIM_')));
 });
 
+test('release time is validated and preserved across restoration, duplicate requests and competing sweeps', async () => {
+  await issue({ releaseAt: stamp(-1000) }, a, 400);
+  await issue({ releaseAt: 'invalid' }, a, 400);
+  const instructor = await watch(a, a.teacher);
+  const request = input(a, { releaseAt: stamp(30000) });
+  const row = await issue(request);
+  assert.equal(row.deliveryStatus, 'PENDING');
+  assert.equal(row.scheduledAt, request.releaseAt);
+  await received(instructor, 'simulation:updated');
+  assert.ok(instructor.some(m => m.data.refresh === 'reports'));
+  await issue({ ...request, releaseAt: stamp(50000) }, a, 409);
+  await post(a.teacher, route(a) + '/restore');
+  clock += 29999;
+  await engine.tick();
+  assert.equal(await count(row), 0);
+  assert.ok(!(await reports(a.first)).some(r => r.id === row.id));
+  assert.ok(!first.some(m => m.data.reportId === row.id || m.data.refresh));
+  clock++;
+  await Promise.all([engine.tick(), engine.tick()]);
+  await received(first, 'report:delivered', row.id);
+  assert.equal((await issue(request)).id, row.id);
+  assert.equal(await count(row), 1);
+  assert.ok(!instructor.some(m => m.name.startsWith('report:')));
+  await post(a.teacher, route(a) + '/enable');
+});
+
 test('probabilistic loss is decided once and retained for authorized review', async () => {
   await update({ type: 'MISSING', missingProbability: 0.6 });
   const lost = await issue();
@@ -193,6 +219,7 @@ test('contradictory and incomplete copies preserve their original text privately
   await update({ type: 'INCOMPLETE' });
   const partial = await issue({ content: 'A visitor arrived. Hidden ending.' });
   const visible = (await reports(a.first)).find(r => r.id === partial.id);
+  assert.equal(visible.incomplete, true);
   assert.match(visible.content, /information missing/);
   assert.ok(!JSON.stringify(visible).includes('Hidden ending'));
   assert.equal((await received(first, 'report:delivered', partial.id)).report.content, visible.content);
@@ -275,6 +302,16 @@ test('a fresh Nest application recovers queued work using only persisted state',
   assert.ok((await reports(a.first)).some(r => r.id === row.id));
   const timeline = await get(a.teacher, route(a) + '/history?limit=100');
   assert.equal(timeline.filter(e => e.type === 'SIM_DELIVERED' && e.payload.reportId === row.id).length, 1);
+});
+
+test('a scheduled report with no simulation rule is cancelled on termination', async () => {
+  const row = await issue({ releaseAt: stamp(60000) }, b);
+  assert.equal(row.deliveryStatus, 'PENDING');
+  await action(b, 'cancel');
+  assert.equal((await saved(row)).deliveryStatus, 'CANCELLED');
+  assert.equal(await count(row), 0);
+  b.exercise = await post(b.teacher, 'exercises', b.body);
+  await action(b, 'start');
 });
 
 test('completion and cancellation stop pending deliveries and reject writes', async () => {

@@ -13,7 +13,7 @@ Use the existing access cookie and the write headers in the [backend guide](READ
 | GET | base | Read exercise ID and current feed status. Managers also see the configuration or null. |
 | POST | `/enable` | Enable the rule within its time window. |
 | POST | `/disable` | Use normal delivery for future reports. Existing decisions keep their due times. |
-| POST | `/restore` | During RUNNING, disable the rule and release queued reports for the next sweep. Missing and cancelled reports remain historical. |
+| POST | `/restore` | During RUNNING, disable the rule and remove simulated holds. Explicit future release times remain in force. Missing and cancelled reports remain historical. |
 | POST | `/reports` | Issue a fictional report during RUNNING. The response includes the original and delivery decision. |
 | GET | `/reports` | Return an array of reports visible to this caller. Managers can compare the original with the delivered message. |
 | GET | `/history` | Return the simulation event timeline for managers. |
@@ -50,6 +50,8 @@ Then POST to `/reports` during the exercise. Replace the example recipient with 
 
 Supply 1–32 unique source labels of 1–80 characters. Matching is exact and case-sensitive. The rule defaults to disabled. A report title takes 1–180 characters, content and optional alternative each take 1–4000. Reliability is LOW, MEDIUM (default) or HIGH.
 
+Optionally send `releaseAt` with a future ISO timestamp and explicit offset. The server stores it as `issuedAt`, defaulting to creation time when omitted. The initial due time is the later of that timestamp and the simulated delivery time calculated at submission. A retry must preserve the requested time. Each recipient uses a separate request ID. The trainee projection includes a boolean `incomplete` and the rendered copy only. The trainee list sorts by delivery time, while managers see creation order.
+
 | Type | Decision for a matching source |
 | --- | --- |
 | NORMAL | Deliver immediately. Also applies outside the window, without a rule, when disabled or for other sources. |
@@ -76,6 +78,8 @@ Use the authenticated Task 04 connection and `exercise:join`. The [typed contrac
 | `simulation:updated`, `simulation:started`, `simulation:ended` | Authorized watchers see a configuration change or effective activation change, including pause and resume. Only feed status is included. |
 | `feed:status`, `feed:restored` | Authorized watchers see WAITING, NORMAL, SIMULATED, UNAVAILABLE, PAUSED or STOPPED. Restoration signals a return to normal delivery. |
 | `report:available`, `report:delivered` | Only the watching recipient receives the report ID and then the rendered report. Both messages refer to the same committed delivery. |
+
+For the exercise owner and administrators, `simulation:updated` also carries a second payload variant containing `exerciseId`, `eventId`, `timestamp` and `refresh: "reports"`. This requests a fresh authorized report log after queueing, loss, cancellation or delivery. Trainees never receive this variant. No report content is included in the refresh notification.
 
 Treat socket notifications as live hints. Use report ID to merge copies across tabs. Read feed state and authorized report history on initial join and reconnect, including after an API restart. Delivery time means the copy became available in MySQL. It does not certify that the user saw it. Socket notifications use the existing single-process gateway and are not replayed. Render all report fields as text.
 
