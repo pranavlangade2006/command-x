@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const { setup, call } = require('./live-setup.cjs');
 
-async function feedWorkflow({ browser, page, accounts, login, open }) {
+async function feedWorkflow({ context, browser, page, accounts, login, open }) {
   const base = 'http://127.0.0.1:5001';
   const f = await setup(base, accounts);
   const path = 'exercises/' + f.exercise.id;
@@ -157,6 +157,8 @@ async function feedWorkflow({ browser, page, accounts, login, open }) {
     await page.setViewportSize({ width: 390, height: 844 });
     await fits(page);
     await screenshot(page, 'controls-mobile');
+    await context.test('three live timers, private decisions, monitoring, refresh, reconnect and expiry', () =>
+      require('./decision-workflow.cjs').decisions({ f, page, first, second, button, screenshot, fits }));
     assert.deepEqual(failures, []);
   } catch (error) {
     await screenshot(page, 'instructor-failure');
@@ -169,7 +171,8 @@ async function feedWorkflow({ browser, page, accounts, login, open }) {
     await second.close();
     if (other) await f.send('exercises/' + other.id + '/cancel', {});
     await f.archive();
-    await open(page, '/instructor');
+    // The instructor is already on the dashboard. Leave the live session intact for the logout check.
+    await page.getByRole('heading', { name: 'Instructor Dashboard' }).waitFor();
   }
 }
 module.exports = { feedWorkflow };

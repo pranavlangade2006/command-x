@@ -1,5 +1,24 @@
 # Command-X development progress
 
+## Phase 07 - Decision recording, synchronized timers and instructor monitoring
+
+31 December 2026. Built on Task 06 commit `0d3a85f`. See the [decision and timer reference](backend/DECISIONS.md) and [dashboard guide](FRONTEND_INTEGRATION.md).
+
+### Completed work
+
+- Connected the existing response buttons, rationale, confidence and confirmation to immutable personal history. The server derives the participant and team, timestamps each decision and stores the authorized fictional report copies available at that instant. Matching retries return the original record. Concurrent requests from the same history position cannot create two records.
+- Added configurable server deadlines, pause and resume, restart recovery and automatic completion through the existing exercise lifecycle. Clients use clock samples, local countdowns and periodic corrections. Expiry closes submission and cancels pending reports.
+- Extended instructor monitoring with live submission counts, pending names, team and participant filters, timestamps, confidence and rationale. The seven protected REST operations include a chronological review timeline. Nine typed Socket.IO events synchronize clocks and signal authorized refreshes without broadcasting rationale.
+- Applied the additive `20261230020000_decisions_timer` migration on `command_x_db` at `127.0.0.1:35001`. All four migrations are current. Prisma found no schema drift. Existing data and global CSS were preserved.
+
+### Verification and handoff
+
+57 tests passed and 0 failed, including all 46 previous tests. Configuration and HTTP passed 7, database 4, authentication 6, management 6, multiplayer 6, simulation 14, decisions and timing 10, and Chrome 4. Backend and frontend production builds, both TypeScript and ESLint checks, and Prisma validation passed.
+
+Chrome used one instructor and two independent trainees. It verified timer agreement within one second, independent submissions, live filtering, privacy, pause, resume, refresh, reconnect, expiry and read-only history. The browser test now switches exercises through the dashboard picker and avoids redundant navigation before logout. Desktop and mobile screenshots were reviewed locally. The global stylesheet matches the previous commit.
+
+Ready for Task 08 to consume the timeline. Analytics and AI remain outside Task 07. Task 06 limitations continue to apply. Group sends use independent requests and can partially succeed, read flags are browser-local and the gateway runs in one API process. Decision snapshots retain delivered copies and history reads are unpaginated.
+
 ## Phase 06 - Instructor controls and live trainee information feeds
 
 30 December 2026. Built on Task 05 commit `2c501e3`. See the [frontend integration guide](FRONTEND_INTEGRATION.md) for usage and the [simulation reference](backend/SIMULATION.md) for API and WebSocket payloads.

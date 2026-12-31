@@ -152,6 +152,7 @@ model TeamInvitation {
 }
 
 model TeamMember {
+  decisions Decision[]
   leftAt    DateTime?
   teamId    String    @db.Char(36)
   userId    String    @db.Char(36)
@@ -188,6 +189,9 @@ model Scenario {
 }
 
 model Exercise {
+  durationSeconds    Int?                  @db.UnsignedInt
+  deadlineAt         DateTime?
+  remainingMs        Int?                  @db.UnsignedInt
   id                 String                @id @default(uuid()) @db.Char(36)
   scenarioId         String                @db.Char(36)
   instructorId       String                @db.Char(36)
@@ -218,6 +222,7 @@ model Exercise {
   @@index([teamId, status])
   @@index([instructorId, status])
   @@index([status, scheduledAt])
+  @@index([status, deadlineAt])
 }
 
 model ExerciseTeam {
@@ -315,6 +320,13 @@ model InformationReport {
 }
 
 model Decision {
+  teamId      String?             @db.Char(36)
+  membership  TeamMember?         @relation(fields: [teamId, userId], references: [teamId, userId], onDelete: Restrict)
+  requestId   String?             @db.Char(36)
+  ordinal     Int?                @db.UnsignedInt
+  confidence  Int?                @db.UnsignedTinyInt
+  elapsedMs   Int?                @db.UnsignedInt
+  reports     Json?
   id          String              @id @default(uuid()) @db.Char(36)
   exerciseId  String              @db.Char(36)
   userId      String              @db.Char(36)
@@ -327,6 +339,10 @@ model Decision {
 
   @@index([exerciseId, userId, decidedAt])
   @@index([exerciseId, decidedAt])
+  @@index([teamId, userId])
+  @@index([exerciseId, teamId, decidedAt])
+  @@unique([exerciseId, userId, requestId])
+  @@unique([exerciseId, userId, ordinal])
 }
 
 model ExerciseEvent {

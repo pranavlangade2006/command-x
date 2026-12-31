@@ -1,6 +1,15 @@
 export type ExerciseStatus = "DRAFT" | "SCHEDULED" | "RUNNING" | "PAUSED" | "COMPLETED" | "CANCELLED";
 export type Meta = { eventId: string; timestamp: string };
+export type TimerState = {
+  exerciseId: string; version: number; status: ExerciseStatus; serverNow: number;
+  durationSeconds: number; remainingMs: number; elapsedMs: number; deadlineAt: string | null;
+};
+export type TimerEvent = "timer:sync" | "timer:paused" | "timer:resumed" | "timer:expired";
+export type DecisionEvent = "decision:submitted" | "decision:confirmed" | "decision:updated"
+  | "monitoring:updated" | "decision:rejected";
+export type DecisionNotice = Meta & { exerciseId: string; decisionId?: string };
 export type LiveState = Meta & {
+  durationSeconds?: number;
   exerciseId: string; version: number; status: ExerciseStatus; participantCount: number;
   scheduledAt: string | null; startedAt: string | null; endedAt: string | null;
   cancelledAt: string | null;
@@ -28,6 +37,8 @@ export type DeliveredReport = {
   reliability: "LOW" | "MEDIUM" | "HIGH"; deliveredAt: string; incomplete: boolean;
 };
 export type ServerEvents = Record<StateEvent, (state: LiveState) => void>
+  & Record<TimerEvent, (state: TimerState) => void>
+  & Record<DecisionEvent, (notice: DecisionNotice) => void>
   & Record<Exclude<FeedEvent, "simulation:updated">, (state: FeedState) => void> & {
   "simulation:updated": (message: FeedState | MonitorUpdate) => void;
   "report:available": (notice: ReportNotice) => void;

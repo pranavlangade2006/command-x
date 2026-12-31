@@ -1,6 +1,7 @@
 import { io, type Socket } from "socket.io-client";
 import type {
   ClientEvents, LivePresence, LiveState, ServerEvents, StateEvent, FeedState, MonitorUpdate, DeliveredReport, ReportNotice,
+  DecisionEvent, DecisionNotice, TimerEvent, TimerState,
 } from "@/shared/realtime";
 import { restore } from "./session";
 
@@ -12,6 +13,8 @@ export type LiveView = {
 export const initial: LiveView = { status: "Connecting", presence: {} };
 type Signal = { kind: "state"; state: LiveState } | { kind: "reload"; teamId?: string };
 type FeedSignal =
+  | { kind: "timer"; data: TimerState }
+  | { kind: "decision"; name: DecisionEvent; data: DecisionNotice }
   | { kind: "joined" }
   | { kind: "change"; data: FeedState | MonitorUpdate }
   | { kind: "available"; data: ReportNotice }
@@ -170,6 +173,11 @@ export class LiveClient {
       update(view);
     });
     states.forEach(name => socket.on(name, this.accept));
+    const timers: TimerEvent[] = ["timer:sync", "timer:paused", "timer:resumed", "timer:expired"];
+    const decisions: DecisionEvent[] = ["decision:submitted", "decision:confirmed", "decision:rejected",
+      "decision:updated", "monitoring:updated"];
+    timers.forEach(name => socket.on(name, data => this.feed(data.exerciseId, { kind: "timer", data })));
+    decisions.forEach(name => socket.on(name, data => this.feed(data.exerciseId, { kind: "decision", name, data })));
     const change = (data: FeedState | MonitorUpdate) => this.feed(data.exerciseId, { kind: "change", data });
     socket.on("simulation:updated", change);
     socket.on("simulation:started", change);

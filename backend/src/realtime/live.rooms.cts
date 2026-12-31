@@ -7,6 +7,7 @@ import { visibleTeams } from '../common/management.cjs';
 import type { Change } from '../database/changes.cjs';
 import { PrismaService } from '../database/prisma.service.cjs';
 import { visibility } from '../exercises/exercises.service.cjs';
+import { timer } from '../exercises/timer.cjs';
 import { events, liveState, meta, type Peer } from './live.types.cjs';
 
 type Client = {
@@ -111,6 +112,7 @@ export class LiveRooms implements OnModuleDestroy {
         ] }] },
         select: {
           id: true, instructorId: true, status: true, version: true, scheduledAt: true, startedAt: true, endedAt: true,
+          durationSeconds: true, remainingMs: true, deadlineAt: true, scenarioSnapshot: true,
           cancelledAt: true, _count: { select: { participants: { where: { status: { not: 'WITHDRAWN' } } } } },
         },
       }),
@@ -138,6 +140,20 @@ export class LiveRooms implements OnModuleDestroy {
       if (!peer.connected) continue;
       const { groups, rows } = scopes.get(actor.user.id)!;
       const instructor = actor.user.role !== 'TRAINEE';
+      if (change?.kind === 'decision') {
+        const { notice, userId, rejected } = change;
+        const row = rows.get(notice.exerciseId);
+        if (!row || !c.watched.has(row.id)) continue;
+        if (actor.user.role === 'INSTRUCTOR' && row.instructorId !== actor.user.id) continue;
+        if (rejected) {
+          if (actor.user.id === userId) peer.emit('decision:rejected', notice);
+        } else if (instructor || actor.user.id === userId) {
+          peer.emit(instructor ? 'decision:submitted' : 'decision:confirmed', notice);
+          peer.emit('decision:updated', notice);
+          if (instructor) peer.emit('monitoring:updated', notice);
+        }
+        continue;
+      }
       if (change?.kind === 'feed' || change?.kind === 'report' || change?.kind === 'monitor') {
         const notice = change.kind === 'report' ? change.notice : change.kind === 'monitor' ? change : change.state;
         const id = notice.exerciseId;
@@ -196,6 +212,7 @@ export class LiveRooms implements OnModuleDestroy {
           const state = liveState(row);
           c.delivered.set(id, state.version);
           peer.emit('exercise:state', state);
+          peer.emit('timer:sync', timer(row));
           reply = { ok: true, state };
         }
       }
@@ -210,6 +227,8 @@ export class LiveRooms implements OnModuleDestroy {
               ? { eventId: event.id, timestamp: event.occurredAt.toISOString() } : meta());
             const name: StateEvent = exact ? events[event.type] ?? 'exercise:state' : 'exercise:state';
             peer.emit(name, message);
+            peer.emit(name === 'exercise:paused' ? 'timer:paused' : name === 'exercise:resumed' ? 'timer:resumed'
+              : name === 'exercise:completed' && row.remainingMs === 0 ? 'timer:expired' : 'timer:sync', timer(row));
             c.delivered.set(id, row.version);
           }
         } else if (row || c.allowed.has(id)) {

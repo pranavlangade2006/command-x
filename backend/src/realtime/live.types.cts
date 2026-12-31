@@ -15,10 +15,12 @@ export const events: Record<string, StateEvent> = {
 
 export function liveState(row: {
   id: string; version: number; status: LiveState['status']; scheduledAt: Date | null;
+  durationSeconds: number | null;
   startedAt: Date | null; endedAt: Date | null; cancelledAt: Date | null; _count: { participants: number };
 }, stamp = meta()): LiveState {
   return {
     ...stamp, exerciseId: row.id, version: row.version, status: row.status,
+    ...(row.durationSeconds !== null && { durationSeconds: row.durationSeconds }),
     participantCount: row._count.participants, scheduledAt: row.scheduledAt?.toISOString() ?? null,
     startedAt: row.startedAt?.toISOString() ?? null, endedAt: row.endedAt?.toISOString() ?? null,
     cancelledAt: row.cancelledAt?.toISOString() ?? null,

@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { Countdown, DecisionPanel, useCountdown } from "@/components/Decisions";
 import Sidebar from "@/components/Sidebar";
 import { useProfile } from "@/components/Session";
 import { useExerciseRoom } from "@/components/Live";
@@ -18,7 +19,10 @@ export default function Training() {
     ?? exercises.find(e => ["RUNNING", "PAUSED"].includes(e.status))
     ?? exercises.find(e => e.status === "SCHEDULED") ?? exercises[0];
   useExerciseRoom(current?.id);
-  const archived = current && ["COMPLETED", "CANCELLED"].includes(current.status);
+  const countdown = useCountdown(current);
+  useEffect(() => {
+    if (current && ["RUNNING", "PAUSED"].includes(current.status)) setSelected(current.id);
+  }, [current]);
 
   return (
     <div className="app-shell">
@@ -38,7 +42,7 @@ export default function Training() {
               {e.scenario.title} · {e.status} · {time(e.scheduledAt)}
             </option>)}
           </select>}
-          <div className="timer" role="status">{w.view.status}</div>
+          <Countdown seconds={countdown} />
         </header>
         {w.error && <Feedback workspace={w} />}
 
@@ -81,63 +85,8 @@ export default function Training() {
           </section>
         </div>
 
-        {archived ? <p className="event-log">Read-only exercise history</p> :
-          <DecisionPreview key={current?.id} />}
+        {current && <DecisionPanel key={current.id} exercise={current} seconds={countdown} />}
       </main>
     </div>
-  );
-}
-
-function DecisionPreview() {
-  const [decision, setDecision] = useState("");
-  const [confidence, setConfidence] = useState(50);
-  return (
-        <section className="panel decision-panel">
-          <div className="panel-header">
-            <div>
-              <h2>Decision</h2>
-              <p>Select your response and provide reasoning.</p>
-            </div>
-          </div>
-
-          <div className="decision-buttons">
-            {[
-              "Continue Mission",
-              "Request Information",
-              "Hold Position",
-              "Change Plan"
-            ].map((item) => (
-              <button
-                key={item}
-                className={decision === item ? "selected" : ""}
-                onClick={() => setDecision(item)}
-              >
-                {item}
-              </button>
-            ))}
-          </div>
-
-          <textarea
-            placeholder="Enter your decision rationale..."
-          />
-
-          <div className="confidence-row">
-            <label>
-              Confidence: <strong>{confidence}%</strong>
-            </label>
-
-            <input
-              type="range"
-              min="0"
-              max="100"
-              value={confidence}
-              onChange={(e) => setConfidence(Number(e.target.value))}
-            />
-          </div>
-
-          <button className="primary-button">
-            Submit Decision
-          </button>
-        </section>
   );
 }

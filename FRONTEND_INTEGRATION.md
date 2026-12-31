@@ -12,11 +12,15 @@ Start the API and frontend using the [backend setup](backend/README.md). Use the
 
 Only administrators and the exercise owner with current team authority can operate the feed. Other instructors with team access retain existing exercise management permissions. The participant list uses distinct users watching the exercise room. Disconnecting or closing a tab does not change enrollment.
 
+Set **Duration (seconds)** before starting an exercise. The default comes from the scenario. Pause and resume in the exercise manager. The countdown appears in both dashboards. Select an exercise to review its decision history. Owners and administrators can narrow the list by team and participant. The summary shows the number of submissions and names participants who have yet to submit. Each entry includes its timestamp, elapsed time, rationale and confidence.
+
 ## Training
 
 Training automatically selects a running or paused assignment when possible. Use the exercise picker to switch assignments or review completed exercises. The original synthetic situation map stays in place. The Communication panel shows feed availability, the fraction of delivered reports with complete content, and the latest exercise update. Expand a report to read its delivered text. Newest deliveries appear first.
 
-The trainee projection excludes original hidden text, scheduled or missing copies, other participants and rule settings. The browser stores only read flags scoped by user, exercise and report IDs. Tabs on the same origin share those flags. If browser storage is unavailable, flags last only in the current view. Completed and cancelled exercises are read-only. The existing decision preview has no persistence or exercise countdown.
+The trainee projection excludes original hidden text, scheduled or missing copies, other participants and rule settings. The browser stores only read flags scoped by user, exercise and report IDs. Tabs on the same origin share those flags. If browser storage is unavailable, flags last only in the current view. Completed and cancelled exercises are read-only.
+
+While the countdown is running, select a response, enter a rationale and set confidence. Confirm **Submit Decision** to add a permanent record. Check **Your decision history** after an interrupted submission. Reloading or reconnecting retrieves your confirmed decisions and the server clock. See the [decision and timer contract](backend/DECISIONS.md) for retry semantics and the timeline.
 
 ## Synchronization
 

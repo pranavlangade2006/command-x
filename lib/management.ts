@@ -12,6 +12,7 @@ export type Scenario = {
   capacity: number; difficulty: string; authorId: string; status: string;
 };
 export type Exercise = {
+  durationSeconds: number;
   id: string; scenario: Scenario; teamId: string; teamIds: string[]; joinCode?: string;
   status: string; scheduledAt: string | null; participantCount: number; version: number; instructorId?: string;
 };

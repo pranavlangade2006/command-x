@@ -1,11 +1,12 @@
-import { BadRequestException, ConflictException, ForbiddenException, Injectable } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger } from '@nestjs/common';
 import { ExerciseStatus, Prisma } from '@prisma/client';
 import { audit, lockUser, type Identity } from '../auth/security.cjs';
 import { digest } from '../auth/tokens.cjs';
 import {
   code, involved, lockTeams, managedTeams, mutate, paging, person, required, type Tx,
 } from '../common/management.cjs';
-import type { Publish } from '../database/changes.cjs';
+import type { Change, Publish } from '../database/changes.cjs';
+import { duration, expired, timer } from './timer.cjs';
 import { PrismaService } from '../database/prisma.service.cjs';
 import { SimulationEngine } from '../communications/simulation.engine.cjs';
 import { snapshot } from '../scenarios/scenarios.service.cjs';
@@ -39,10 +40,10 @@ function teams(row: Pick<Row, 'teamId' | 'additionalTeams'>) {
   return [row.teamId, ...row.additionalTeams.map(t => t.teamId)];
 }
 
-function details(row: Row, actor: Identity) {
-  const trainee = actor.user.role === 'TRAINEE';
+function details(row: Row, actor: Identity | null) {
+  const trainee = !actor || actor.user.role === 'TRAINEE';
   return {
-    id: row.id, status: row.status, version: row.version, scenario: row.scenarioSnapshot,
+    id: row.id, status: row.status, version: row.version, scenario: row.scenarioSnapshot, durationSeconds: duration(row),
     scheduledAt: row.scheduledAt, startedAt: row.startedAt, endedAt: row.endedAt,
     cancelledAt: row.cancelledAt, createdAt: row.createdAt, updatedAt: row.updatedAt,
     participantCount: row._count.participants,
@@ -50,13 +51,16 @@ function details(row: Row, actor: Identity) {
   };
 }
 
-async function record(tx: Tx, publish: Publish, row: Row, actor: Identity, type: string) {
+async function record(tx: Tx, publish: Publish, row: Row, actor: Identity | null, type: string) {
+  const actorId = actor?.user.id ?? null;
   const event = await tx.exerciseEvent.create({ data: {
     exerciseId: row.id, type, sequence: row.version,
-    payload: { actorId: actor.user.id, status: row.status, participantCount: row._count.participants },
+    occurredAt: !actor ? row.endedAt! : new Date(),
+    payload: { actorId, status: row.status, participantCount: row._count.participants,
+      ...(actor ? {} : { expired: true }) },
   } });
   publish({ kind: 'exercise', event });
-  await audit(tx, 'EXERCISE_' + type, actor.user.id, row.id, 'Exercise');
+  await audit(tx, actor ? 'EXERCISE_' + type : 'TIMER_EXPIRED', actorId, row.id, 'Exercise');
   return details(row, actor);
 }
 
@@ -88,6 +92,42 @@ async function checkBusy(tx: Tx, ids: string[], exerciseId: string) {
 @Injectable()
 export class ExercisesService {
   constructor(private readonly db: PrismaService, private readonly simulation: SimulationEngine) {}
+  private sweep?: Promise<void>;
+  private interval?: NodeJS.Timeout;
+
+  onModuleInit() {
+    this.interval = setInterval(() => {
+      if (!this.sweep) this.sweep = this.expireDue()
+        .catch(() => Logger.warn('Timer sweep unavailable. Will retry.', 'Exercises'))
+        .finally(() => { this.sweep = undefined; });
+    }, 1000);
+    this.interval.unref();
+  }
+
+  async onModuleDestroy() {
+    clearInterval(this.interval);
+    await this.sweep;
+  }
+
+  async expireDue() {
+    const due = await this.db.exercise.findMany({
+      where: { status: 'RUNNING', deadlineAt: { lte: new Date() } },
+      select: { id: true }, orderBy: { deadlineAt: 'asc' }, take: 100,
+    });
+    for (const { id } of due) {
+      const changes: Change[] = [];
+      try {
+        await this.db.$transaction(async tx => {
+          const row = await this.locked(tx, null, id);
+          if (row.status !== 'RUNNING' || !expired(row)) return;
+          await this.finish(tx, change => changes.push(change), row, null, row.deadlineAt!);
+        }, { isolationLevel: 'ReadCommitted', timeout: 10000 });
+        for (const change of changes) this.db.commits.next(change);
+      } catch {
+        Logger.warn('Could not finalize an exercise. Will retry.', 'Exercises');
+      }
+    }
+  }
 
   async list(actor: Identity, query: ExerciseQuery) {
     const { page, limit, status, teamId } = query;
@@ -121,7 +161,7 @@ export class ExercisesService {
     const row = required(await this.db.exercise.findFirst({
       where: { id, ...visibility(actor) },
       select: { events: {
-        where: { NOT: { type: { startsWith: 'SIM_' } } },
+        where: { NOT: [{ type: { startsWith: 'SIM_' } }, { type: 'DECISION' }] },
         orderBy: [{ sequence: 'asc' }, { occurredAt: 'asc' }, { id: 'asc' }],
         select: { type: true, sequence: true, occurredAt: true, payload: actor.user.role !== 'TRAINEE' },
       } },
@@ -155,6 +195,7 @@ export class ExercisesService {
       const scheduledAt = scheduled(dto.scheduledAt);
       const row = await tx.exercise.create({ data: {
         scenarioId: scenario.id, scenarioSnapshot: snapshot(scenario), teamId: dto.teamId,
+        durationSeconds: dto.durationSeconds ?? scenario.durationMinutes * 60,
         instructorId: actor.user.id, joinCode: code(), requestKey,
         additionalTeams: { create: ids.slice(1).map(teamId => ({ teamId })) },
         status: scheduledAt ? 'SCHEDULED' : 'DRAFT', scheduledAt,
@@ -165,19 +206,19 @@ export class ExercisesService {
   }
 
   // The team set and scenario snapshot are fixed at creation. Reread after acquiring locks.
-  private async locked(tx: Tx, actor: Identity, id: string, joining = false) {
+  private async locked(tx: Tx, actor: Identity | null, id: string, joining = false) {
     const hint = required(await tx.exercise.findUnique({ where: { id },
       select: { teamId: true, additionalTeams: { select: { teamId: true } } } }));
     await lockTeams(tx, teams(hint));
     await tx.$queryRaw`SELECT id FROM Exercise WHERE id = ${id} FOR UPDATE`;
     const row = required(await tx.exercise.findFirst({
-      where: { id, ...(joining ? {} : visibility(actor)) }, include,
+      where: { id, ...(joining || !actor ? {} : visibility(actor)) }, include,
     }));
-    if (['COMPLETED', 'CANCELLED'].includes(row.status)) throw new ConflictException();
+    if (actor && (['COMPLETED', 'CANCELLED'].includes(row.status) || expired(row))) throw new ConflictException();
     return row;
   }
 
-  private async save(tx: Tx, publish: Publish, row: Row, actor: Identity, type: string, data: Prisma.ExerciseUpdateInput = {}) {
+  private async save(tx: Tx, publish: Publish, row: Row, actor: Identity | null, type: string, data: Prisma.ExerciseUpdateInput = {}) {
     const result = await tx.exercise.update({
       where: { id: row.id }, data: { ...data, version: { increment: 1 } }, include,
     });
@@ -188,7 +229,7 @@ export class ExercisesService {
     return mutate(this.db, actor, async (tx, publish) => {
       const row = await this.locked(tx, actor, id);
       if (!['DRAFT', 'SCHEDULED'].includes(row.status) || dto.version !== row.version) throw new ConflictException();
-      if (!dto.participantIds && !dto.scheduledAt) throw new BadRequestException();
+      if (!dto.participantIds && !dto.scheduledAt && !dto.durationSeconds) throw new BadRequestException();
       const scheduledAt = scheduled(dto.scheduledAt);
       if (dto.participantIds) {
         const ids = dto.participantIds;
@@ -207,7 +248,9 @@ export class ExercisesService {
           data: { status: 'ASSIGNED', leftAt: null, joinedAt: null },
         });
       }
-      return this.save(tx, publish, row, actor, 'CONFIGURED', { scheduledAt, status: scheduledAt ? 'SCHEDULED' : row.status });
+      return this.save(tx, publish, row, actor, 'CONFIGURED', {
+        scheduledAt, durationSeconds: dto.durationSeconds, status: scheduledAt ? 'SCHEDULED' : row.status,
+      });
     });
   }
 
@@ -245,6 +288,15 @@ export class ExercisesService {
     });
   }
 
+  private async finish(tx: Tx, publish: Publish, row: Row, actor: Identity | null, endedAt: Date) {
+    await tx.exerciseParticipant.updateMany({ where: { exerciseId: row.id, ...active }, data: { status: 'FINISHED' } });
+    const result = await this.save(tx, publish, row, actor, 'COMPLETED', {
+      status: 'COMPLETED', endedAt, deadlineAt: null, remainingMs: timer(row, endedAt.getTime()).remainingMs,
+    });
+    await this.simulation.transition(tx, publish, row.id, 'COMPLETED');
+    return result;
+  }
+
   transition(actor: Identity, id: string, action: Action, version?: number) {
     return mutate(this.db, actor, async (tx, publish) => {
       const row = await this.locked(tx, actor, id);
@@ -264,13 +316,16 @@ export class ExercisesService {
         await checkBusy(tx, users, id);
         await eligible(tx, ids, users, (row.scenarioSnapshot as { capacity: number }).capacity);
       }
-      if (action === 'complete') {
-        await tx.exerciseParticipant.updateMany({ where: { exerciseId: id, ...active }, data: { status: 'FINISHED' } });
-      }
       const now = new Date();
+      if (row.deadlineAt && row.deadlineAt <= now) throw new ConflictException();
+      if (action === 'complete') return this.finish(tx, publish, row, actor, now);
+      const { remainingMs, durationSeconds } = timer(row, now.getTime());
+      const ticking = rule.to === 'RUNNING';
       const result = await this.save(tx, publish, row, actor, action === 'resume' ? 'RESUMED' : rule.to, {
         status: rule.to, startedAt: action === 'start' ? now : undefined,
-        endedAt: action === 'complete' || (action === 'cancel' && row.startedAt) ? now : undefined,
+        durationSeconds, remainingMs: ticking ? null : remainingMs,
+        deadlineAt: ticking ? new Date(now.getTime() + remainingMs) : null,
+        endedAt: action === 'cancel' && row.startedAt ? now : undefined,
         cancelledAt: action === 'cancel' ? now : undefined,
       });
       await this.simulation.transition(tx, publish, row.id, rule.to);

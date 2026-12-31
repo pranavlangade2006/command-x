@@ -11,7 +11,7 @@ import styles from "./feed.module.css";
 // A room acknowledgement closes the gap between the initial read and subscription.
 // Coalesce related lifecycle notifications and ignore stale requests after selection changes.
 export function useSnapshot<T>(id: string | undefined, version: number, load: (id: string) => Promise<T>,
-  watch: "manager" | "trainee" | "roster") {
+  watch: "manager" | "trainee" | "roster" | "decisions") {
   const { client } = useLive();
   const [snapshot, setSnapshot] = useState<{ id: string; data?: T; error?: string }>();
   const retry = useRef<() => void>(() => {});
@@ -36,6 +36,7 @@ export function useSnapshot<T>(id: string | undefined, version: number, load: (i
     retry.current = refresh;
     refresh();
     const unsubscribe = client.subscribeFeed(id, event => {
+      if (watch === "decisions" && event.kind === "decision") refresh();
       // A feed transition during an outstanding read must outrank its older snapshot.
       if (event.kind === "joined" || (event.kind === "change" &&
         (watch === "manager" || (watch === "trainee" && reading)))) refresh();

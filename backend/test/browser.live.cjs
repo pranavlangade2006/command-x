@@ -85,8 +85,8 @@ test('real Chrome registration, restoration, protected navigation, logout and in
       await page.getByRole('heading', { name: 'Instructor Dashboard' }).waitFor();
       await t.test('team invitations, scenario publication and exercise lifecycle', () =>
         require('./workflow.cjs').workflow({ browser, page, accounts: fx.accounts, login, open }));
-      await t.test('instructor controls and independent live training feeds', () =>
-        require('./feed-workflow.cjs').feedWorkflow({ browser, page, accounts: fx.accounts, login, open }));
+      await t.test('instructor controls and independent live training feeds', context =>
+        require('./feed-workflow.cjs').feedWorkflow({ context, browser, page, accounts: fx.accounts, login, open }));
       await logout(page);
       await page.setViewportSize({ width: 390, height: 844 });
       await page.getByLabel('Email').waitFor();

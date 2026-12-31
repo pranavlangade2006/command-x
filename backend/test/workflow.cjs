@@ -54,10 +54,12 @@ async function workflow({ browser, page, accounts, login, open }) {
     await dialog.getByLabel('Demo Learner').check();
     const date = new Date(Date.now() + 86400000);
     const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+    await dialog.getByLabel('Duration (seconds)').fill('240');
     await dialog.getByLabel('Schedule (local time)').fill(local);
     await click('Create exercise');
     await dialog.getByText(/Demo Learner.*ASSIGNED/).waitFor();
     const exerciseCode = await dialog.locator('code').innerText();
+    assert.equal(await dialog.getByLabel('Duration (seconds)').inputValue(), '240');
     await button(learner, 'Teams and exercises').click();
     await learner.getByLabel('Exercise code').fill(exerciseCode);
     await button(learner, 'Join exercise').click();

@@ -93,7 +93,8 @@ export default function ExerciseEditor({ workspace: w, scenarioId, current, sele
         : { requestId, teamId: teams[0], additionalTeamIds: teams.slice(1), participantIds,
             scenarioId: scenario, scheduledAt: when };
       run(async () => {
-        const saved = await api<Exercise>(current ? path : "exercises", current ? "PATCH" : "POST", body);
+        const saved = await api<Exercise>(current ? path : "exercises", current ? "PATCH" : "POST",
+          { ...body, durationSeconds: Number(data.get("durationSeconds")) });
         await w.reload();
         select(saved.id);
       });
@@ -114,6 +115,10 @@ export default function ExerciseEditor({ workspace: w, scenarioId, current, sele
           </label>)}
         </div>
       </>}
+      <label>Duration (seconds)
+        <input key={chosen?.id} name="durationSeconds" type="number" required min={1} max={86400}
+          defaultValue={current?.durationSeconds ?? (chosen && chosen.durationMinutes * 60)} />
+      </label>
       <label>Schedule (local time)
         <input type="datetime-local" name="date" defaultValue={localTime(current?.scheduledAt ?? null)}
           required={current?.status === "SCHEDULED"} />

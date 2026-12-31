@@ -5,6 +5,7 @@ import type { Publish, Change } from '../database/changes.cjs';
 import { PrismaService } from '../database/prisma.service.cjs';
 import type { Tx } from '../common/management.cjs';
 import type { ReportDto } from './simulation.dto.cjs';
+import { expired } from '../exercises/timer.cjs';
 
 export function inWindow(config: Simulation | null, status: ExerciseStatus, now: Date) {
   return !!config?.enabled && config.type !== 'NORMAL' && status === 'RUNNING'
@@ -182,14 +183,17 @@ export class SimulationEngine implements OnModuleInit, OnModuleDestroy {
     await this.db.$transaction(async tx => {
       await tx.$queryRaw`SELECT id FROM Exercise WHERE id = ${exerciseId} FOR UPDATE`;
       const row = await tx.exercise.findUnique({ where: { id: exerciseId }, include: { simulation: true } });
-      if (row?.status !== 'RUNNING') return;
+      if (row?.status !== 'RUNNING' || expired(row)) return;
       const now = this.now();
       if (row.simulation) await this.reconcile(tx, publish, row.simulation, row.status, now);
       const reports = await tx.informationReport.findMany({
         where: { exerciseId, deliveryStatus: 'PENDING', scheduledAt: { lte: now } },
         orderBy: [{ scheduledAt: 'asc' }, { id: 'asc' }], take: 25,
       });
-      for (const report of reports) await this.deliver(tx, publish, report, this.now());
+      for (const report of reports) {
+        if (expired(row)) break;
+        await this.deliver(tx, publish, report, this.now());
+      }
     }, { timeout: 10000, isolationLevel: 'ReadCommitted' });
     for (const change of changes) this.db.commits.next(change);
   }

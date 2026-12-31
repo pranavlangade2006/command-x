@@ -143,7 +143,7 @@ On a new database, provision the development accounts before the first seed to a
 
 - On **Team**, open **Manage teams** or select a team row to edit details, assign an instructor, add a registered trainee by email, remove a member, or issue an invitation. Trainees use **Teams and exercises** to enter codes, view assigned exercises or leave. Online counts distinct connected trainees across visible teams. Multiple tabs count once.
 - On **Instructor**, open **Scenarios** and choose **New scenario**. Enter fictional content, one objective and information source per line, then save and publish. Editing a published scenario returns it to draft. Published scenarios are reusable by other instructors through duplication.
-- Open **Exercises** to select a published scenario, one or more teams, eligible trainees and an optional local schedule. An empty schedule creates a draft. Set a future schedule to enable manual start. The schedule is a planned time. Instructors can start early. There is no automatic timer.
+- Open **Exercises** to select a published scenario, teams, trainees, duration and an optional local schedule. An empty schedule creates a draft. Set a future schedule to enable manual start. Instructors can start early. The countdown starts on manual start and automatically completes the exercise at expiry.
 - Open a monitoring row to view participants, history and lifecycle controls. The percentage measures assigned or joined participants against snapshot capacity. Roster and lifecycle changes appear automatically. Select an exercise to configure the feed and send fictional reports through the [live dashboards](../FRONTEND_INTEGRATION.md).
 
 ### API reference
@@ -165,7 +165,7 @@ All paths are under `/api/v1`. Use the authentication and CSRF headers described
 
 **Scenarios.** Supply `title`, `description`, `domain`, `difficulty` (EASY, MEDIUM or HARD), `durationMinutes` (1 to 1440), `capacity` (1 to 500), `environment`, `learningObjectives` and `informationSources`. The last two are arrays of strings. The service generates the code and creator. Filter the collection by domain and difficulty. A new exercise stores its own immutable scenario JSON including capacity. Archiving or editing the source does not alter it.
 
-**Exercises.** Create with `scenarioId`, `teamId`, optional `additionalTeamIds`, `participantIds`, `scheduledAt` (ISO timestamp with offset), and optional client-generated UUID `requestId` for retries of the same creation. The scenario and teams are fixed at creation. PATCH requires the current `version` plus a new schedule or the complete replacement list of participant IDs. Only drafts and scheduled exercises can be configured. All assigned and joined participants count towards capacity. An active member of an assigned team may join by code while scheduled or running. Repeated joins do not consume additional slots. Withdrawals keep the record.
+**Exercises.** Create with `scenarioId`, `teamId`, optional `additionalTeamIds`, `participantIds`, `durationSeconds` (1–86400), `scheduledAt` (ISO timestamp with offset), and optional client-generated UUID `requestId` for retries of the same creation. The scenario and teams are fixed at creation. PATCH requires the current `version` plus a duration, new schedule or the complete replacement list of participant IDs. Only drafts and scheduled exercises can be configured. All assigned and joined participants count towards capacity. An active member of an assigned team may join by code while scheduled or running. Repeated joins do not consume additional slots. Withdrawals keep the record.
 
 | Action | Allowed source | Result |
 | --- | --- | --- |
@@ -197,6 +197,9 @@ The gateway checks the access cookie and origin, revalidates sessions and derive
 | API to client | `participant:joined`, `participant:left`, `participant:status` | Versioned updates after joining, withdrawal and configuration changes. |
 | API to client | `simulation:updated`, `simulation:started`, `simulation:ended`, `feed:status`, `feed:restored` | Authorized exercise watchers receive feed status without private rule details. Managers also receive `simulation:updated` with `refresh: "reports"` when their report log changes. |
 | API to client | `report:available`, `report:delivered` | Only the watching recipient receives a notice and the delivered copy after commit. |
+| API to client | `timer:sync`, `timer:paused`, `timer:resumed`, `timer:expired` | Server clock samples on room and lifecycle changes. |
+| API to client | `decision:confirmed`, `decision:rejected`, `decision:updated` | Submitter confirmation or conflict. Updates reach the submitter and authorized managers. |
+| API to client | `decision:submitted`, `monitoring:updated` | Manager refresh notices contain identifiers and timestamps only. |
 
 On reconnect the client rejoins open rooms and reloads permitted data. Snapshots replace missed intermediate states. Use the history API for the durable sequence. Presence, notifications and rate limits run in one API process. Multiple replicas would need shared coordination.
 
@@ -207,6 +210,10 @@ Defaults are `WS_PING_MS=15000`, `WS_TIMEOUT_MS=10000`, `WS_SESSION_CHECK_MS=500
 See [simulation setup, REST and Socket.IO contracts](SIMULATION.md) for the nine protected operations under `/api/v1/simulations/{exerciseId}`. Apply `20261230010000_simulation` with the guarded migration command before starting the API. It adds a per-exercise rule and optional fields on existing reports and communications. No database reset or reseeding is required.
 
 The `src/communications` module makes delivery decisions and recovers pending reports from MySQL. The instructor and administrator API keeps original records for review. Trainees can retrieve only their own delivered copies. Task 06 uses the existing issue and schedule timestamps for optional `releaseAt` values. No further migration is needed. See the [frontend workflow](../FRONTEND_INTEGRATION.md) for selection, read indicators and reconnect behavior.
+
+## Decisions, timing and monitoring
+
+Apply `20261230020000_decisions_timer` using `npm.cmd run db:migrate` on the existing local database. The migration adds optional fields, indexes and constraints. Existing data stays in place. The exercise service owns deadline recovery and completion. The decisions module records immutable submissions with the available delivered reports, maintains personal history and provides an owner/admin timeline. See the [seven protected endpoints, socket payloads and recovery rules](DECISIONS.md).
 
 ## Checks from backend
 
@@ -223,6 +230,7 @@ npm.cmd run test:auth
 npm.cmd run test:management
 npm.cmd run test:live
 npm.cmd run test:simulation
+npm.cmd run test:decisions
 ```
 
 The default suite uses a temporary loopback listener and an unavailable database port. The live suite requires the migrated, seeded development database. It reads grants, constraints, fixture relations, Swagger and database health. Run `npm.cmd run build` separately at the repository root for Next.js. With Chrome installed and ports 3000 and 5001 free, run `npm.cmd run test:browser` from `backend`. It starts and closes its own API, production frontend and headless Chrome. Both authentication suites persist disabled test users, revoked sessions and security audit history on port 35001. They never reset tables.

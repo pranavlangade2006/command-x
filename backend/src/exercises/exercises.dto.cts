@@ -1,7 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { ExerciseStatus } from '@prisma/client';
 import {
-  ArrayMaxSize, ArrayUnique, IsArray, IsDateString, IsEnum, IsInt, IsUUID, Matches, Min,
+  ArrayMaxSize, ArrayUnique, IsArray, IsDateString, IsEnum, IsInt, IsUUID, Matches, Min, Max,
 } from 'class-validator';
 import { optional, PageQuery } from '../common/management.cjs';
 
@@ -12,6 +12,10 @@ export class VersionDto {
 }
 
 export class ConfigureDto {
+  @ApiPropertyOptional({ minimum: 1, maximum: 86400, description: 'Defaults to the frozen scenario duration' })
+  @optional() @IsInt() @Min(1) @Max(86400)
+  durationSeconds?: number;
+
   @ApiPropertyOptional({ format: 'date-time' })
   @optional() @IsDateString({ strict: true }) @Matches(/T.*(Z|[+-]\d\d:\d\d)$/)
   scheduledAt?: string;

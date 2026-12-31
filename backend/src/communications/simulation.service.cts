@@ -4,6 +4,7 @@ import { audit, type Identity } from '../auth/security.cjs';
 import { lockTeams, mutate, paging, required, type PageQuery, type Tx } from '../common/management.cjs';
 import { PrismaService } from '../database/prisma.service.cjs';
 import { visibility } from '../exercises/exercises.service.cjs';
+import { expired } from '../exercises/timer.cjs';
 import { feed, inWindow, logEvent, plan, projection, SimulationEngine } from './simulation.engine.cjs';
 import type { ReportDto, UpdateSimulationDto } from './simulation.dto.cjs';
 
@@ -44,8 +45,8 @@ export class SimulationService {
     await lockTeams(tx, [hint.teamId, ...hint.additionalTeams.map(t => t.teamId)]);
     await tx.$queryRaw`SELECT id FROM Exercise WHERE id = ${id} FOR UPDATE`;
     const row = required(await tx.exercise.findFirst({ where: scope(actor, id),
-      select: { id: true, status: true, simulation: true } }));
-    if (row.status === 'CANCELLED' || row.status === 'COMPLETED') throw new ConflictException();
+      select: { id: true, status: true, simulation: true, deadlineAt: true } }));
+    if (row.status === 'CANCELLED' || row.status === 'COMPLETED' || expired(row)) throw new ConflictException();
     return row;
   }
 
@@ -89,7 +90,7 @@ export class SimulationService {
 
   createReport(actor: Identity, id: string, dto: ReportDto) {
     return mutate(this.db, actor, async (tx, publish) => {
-      const { id: exerciseId, status, simulation } = await this.locked(tx, actor, id);
+      const { id: exerciseId, status, simulation, deadlineAt } = await this.locked(tx, actor, id);
       if (status !== 'RUNNING') throw new ConflictException();
       const input = {
         exerciseId, recipientId: dto.recipientId.toLowerCase(), requestId: dto.requestId.toLowerCase(),
@@ -120,6 +121,7 @@ export class SimulationService {
         scheduledAt: decision.scheduledAt.toISOString(), releaseAt: release?.toISOString() ?? null,
       });
       await audit(tx, 'SIMULATION_REPORT', actor.user.id, row.id, 'InformationReport');
+      if (expired({ deadlineAt })) throw new ConflictException();
       if (decision.deliveryStatus === 'PENDING' && decision.scheduledAt <= now) {
         await this.engine.deliver(tx, publish, row, this.engine.now());
         return tx.informationReport.findUniqueOrThrow({ where: { id: row.id } });

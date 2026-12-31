@@ -5,6 +5,7 @@ import Sidebar from "@/components/Sidebar";
 import { useExerciseRoom } from "@/components/Live";
 import { useProfile } from "@/components/Session";
 import { useSnapshot } from "@/components/Feed";
+import { Countdown, DecisionMonitor, useCountdown } from "@/components/Decisions";
 import { SimulationControls, SimulationPresets, ActivityLog } from "@/components/SimulationControls";
 import { monitor, participants } from "@/lib/feeds";
 import { time } from "@/lib/management";
@@ -31,6 +32,7 @@ export default function Instructor() {
       w.exercises.find(e => e.scenario.id === selected?.id && !["CANCELLED", "COMPLETED"].includes(e.status))
     : w.exercises.find(e => e.id === exerciseId);
   const presence = useExerciseRoom(current?.id);
+  const countdown = useCountdown(current);
   const running = current && ["RUNNING", "PAUSED"].includes(current.status);
   useEffect(() => {
     // Keep the same log visible after a live completion, even with more sessions scheduled.
@@ -66,6 +68,7 @@ export default function Instructor() {
           </div>
 
           <div className={styles.actions}>
+            {current && <Countdown seconds={countdown} />}
             <button className="primary-button" onClick={() => setDialog("library")}>Scenarios</button>
             <button className="primary-button" onClick={() => setDialog("exercise")}>Exercises</button>
             <button className={running ? "danger-button" : "primary-button"} disabled={w.busy}
@@ -142,6 +145,7 @@ export default function Instructor() {
               </div>
             </div>}
 
+            {owner && <DecisionMonitor key={current.id} exercise={current} />}
             {!w.loading && !monitoring.length && <p className="empty">No open exercises.</p>}
             {monitoring.map(exercise => {
               const filled = Math.round(exercise.participantCount / exercise.scenario.capacity * 100);

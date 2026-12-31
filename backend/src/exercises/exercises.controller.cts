@@ -32,7 +32,7 @@ export class ExercisesController {
   }
 
   @Patch(':id') @Write() @Roles(...manager)
-  @ApiOperation({ summary: 'Schedule or replace a roster using the current version (ADMIN or authorized INSTRUCTOR)' })
+  @ApiOperation({ summary: 'Set duration, schedule or replace a roster using the current version (ADMIN or authorized INSTRUCTOR)' })
   configure(@Current() actor: Identity, @Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateExerciseDto) {
     return this.service.configure(actor, id, dto);
   }
