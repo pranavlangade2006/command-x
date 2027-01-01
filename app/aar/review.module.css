@@ -1,0 +1,26 @@
+.page { min-width: 0; color: #aab7c5; font-size: 12px; line-height: 1.55; overflow-wrap: anywhere; }
+.page :global(.panel), .page :global(.stat-card), .page :global(.timeline-item) > * { min-width: 0; }
+.page :global(.topbar), .row, .controls, .selector { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.page button:disabled { cursor: default; opacity: .5; }
+.page :global(.timeline-item) { font-size: 12px; }
+.page :global(.timeline-item) strong { flex: 0 0 155px; }
+.page :global(.panel) p { white-space: pre-wrap; }
+.page h3 { font-size: 12px; margin: 18px 0 0; }
+.controls { margin-bottom: 18px; align-items: flex-end; }
+.selector { flex: 1; min-width: 0; }
+.selector label { flex: 1 1 220px; min-width: 0; font-size: 11px; }
+.selector select { display: block; width: 100%; margin-top: 6px; font-size: 12px; }
+.block { margin-top: 18px; }
+.row { justify-content: space-between; padding: 12px 0; border-bottom: 1px solid #172a3e; }
+.scroll { max-height: 225px; overflow-y: auto; }
+.bar { display: grid; grid-template-columns: 84px minmax(0, 1fr) 32px; gap: 12px; align-items: center; margin-top: 12px; }
+.bar strong { color: #4da0ff; text-align: right; }
+@media (max-width: 700px) {
+  .page :global(.stats-grid) { grid-template-columns: 1fr 1fr; gap: 10px; }
+  .page :global(.stat-card) { padding: 14px; }
+  .page :global(.stat-card) strong { font-size: 18px; }
+  .page :global(.timeline-item) { display: block; padding: 12px 0; }
+  .page :global(.timeline-item) strong { display: block; margin-bottom: 6px; }
+  .controls { display: block; }
+  .controls button { margin-top: 12px; }
+}

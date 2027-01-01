@@ -86,7 +86,7 @@ test('real Chrome registration, restoration, protected navigation, logout and in
       await t.test('team invitations, scenario publication and exercise lifecycle', () =>
         require('./workflow.cjs').workflow({ browser, page, accounts: fx.accounts, login, open }));
       await t.test('instructor controls and independent live training feeds', context =>
-        require('./feed-workflow.cjs').feedWorkflow({ context, browser, page, accounts: fx.accounts, login, open }));
+        require('./feed-workflow.cjs').feedWorkflow({ context, browser, page, db: fx.db, accounts: fx.accounts, login, open }));
       await logout(page);
       await page.setViewportSize({ width: 390, height: 844 });
       await page.getByLabel('Email').waitFor();

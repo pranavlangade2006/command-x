@@ -81,6 +81,7 @@ async function decisions({ f, page, first, second, button, screenshot, fits }) {
       assert.equal(await trainee.locator('[data-decision]').count(), 1);
     }
     for (const tab of clients) await tab.locator('[data-remaining="0"]').filter({ hasText: '00:00' }).waitFor();
+    return exercise.id;
   } finally {
     if (!completed) await f.send(path + '/cancel', {}).catch(() => {});
   }

@@ -99,11 +99,15 @@ export class DecisionsService {
     }
   }
 
-  list(actor: Identity, exerciseId: string, { participantId: userId, teamId }: Filters) {
+  list(actor: Identity, exerciseId: string, filters: Filters) {
+    const { participantId: userId, teamId, page = 1, limit = 20 } = filters;
     return this.db.$transaction(async tx => {
       const teams = await scope(tx, actor, exerciseId);
       if (teamId) required(teams.find(t => t.id === teamId));
-      return tx.decision.findMany({ where: { exerciseId, userId, teamId }, select: fields, orderBy });
+      const where = { exerciseId, userId, teamId };
+      if (!filters.page && !filters.limit) return tx.decision.findMany({ where, select: fields, orderBy });
+      const items = await tx.decision.findMany({ where, select: fields, orderBy, skip: (page - 1) * limit, take: limit });
+      return { items, total: await tx.decision.count({ where }), page, limit };
     });
   }
 

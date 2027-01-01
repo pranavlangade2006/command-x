@@ -1,0 +1,3 @@
+-r requirements-aar.txt
+pypdf==7.4.2
+pypdfium2==5.16.1

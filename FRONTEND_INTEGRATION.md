@@ -22,6 +22,12 @@ The trainee projection excludes original hidden text, scheduled or missing copie
 
 While the countdown is running, select a response, enter a rationale and set confidence. Confirm **Submit Decision** to add a permanent record. Check **Your decision history** after an interrupted submission. Reloading or reconnecting retrieves your confirmed decisions and the server clock. See the [decision and timer contract](backend/DECISIONS.md) for retry semantics and the timeline.
 
+## After-action review
+
+Use **AAR Reports** to select a completed exercise. The exercise owner and administrators can select an individual, a team or the whole exercise. Trainees see only personal reviews. The preview shows participation, active duration, response time, decision counts and confidence. **Generate AAR** saves the authorized snapshot or retrieves the same version when its content is unchanged. Open previous versions from the paged history. **Export PDF** downloads the version displayed on screen.
+
+The timeline and communication sections show submitted text and the delivered fictional copies within scope. The reflection panel cites decision labels for its source excerpts and terms. See the [metric and offline analysis reference](backend/REVIEWS.md) for calculations, limits and PDF setup.
+
 ## Synchronization
 
 - The signed-in session owns one Socket.IO client per tab. The dashboard joins the selected exercise and releases its subscription on navigation or selection changes. The existing session refresh and reconnect handlers remain responsible for credentials.

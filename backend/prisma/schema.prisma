@@ -95,6 +95,7 @@ model User {
   exercises         Exercise[]
   participations    ExerciseParticipant[]
   reports           AfterActionReport[]
+  generatedReviews  ReportRevision[]
   auditLogs         AuditLog[]
   createdAt         DateTime              @default(now())
   updatedAt         DateTime              @default(now()) @updatedAt
@@ -375,6 +376,7 @@ model PerformanceMetric {
 }
 
 model AfterActionReport {
+  revisions       ReportRevision[]
   id              String       @id @default(uuid()) @db.Char(36)
   exerciseId      String       @unique @db.Char(36)
   authorId        String       @db.Char(36)
@@ -386,6 +388,25 @@ model AfterActionReport {
   createdAt       DateTime     @default(now())
   updatedAt       DateTime     @default(now()) @updatedAt
 
+  @@index([authorId])
+}
+
+model ReportRevision {
+  id          String            @id @default(uuid()) @db.Char(36)
+  reportId    String            @db.Char(36)
+  authorId    String            @db.Char(36)
+  audience    String            @db.VarChar(48)
+  version     Int               @db.UnsignedInt
+  fingerprint String            @db.Char(64)
+  status      ReportStatus      @default(FINAL)
+  snapshot    Json
+  generatedAt DateTime          @default(now())
+  report      AfterActionReport @relation(fields: [reportId], references: [id], onDelete: Restrict)
+  author      User              @relation(fields: [authorId], references: [id], onDelete: Restrict)
+
+  @@unique([reportId, audience, version])
+  @@unique([reportId, audience, fingerprint])
+  @@index([reportId, generatedAt])
   @@index([authorId])
 }
 

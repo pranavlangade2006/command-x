@@ -1,6 +1,7 @@
 import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
 import { ApiCookieAuth, ApiOperation, ApiProperty, ApiPropertyOptional, ApiTags } from '@nestjs/swagger';
 import { IsIn, IsInt, IsString, IsUUID, Length, Max, Min } from 'class-validator';
+import { Type } from 'class-transformer';
 import { Current, Roles, Write } from '../auth/access.cjs';
 import type { Identity } from '../auth/security.cjs';
 import { manager, optional, trim } from '../common/management.cjs';
@@ -20,7 +21,15 @@ export class DecisionDto {
   @ApiProperty({ minimum: 0, maximum: 100 }) @IsInt() @Min(0) @Max(100) confidence!: number;
 }
 
-export class Filters {
+class DecisionPage {
+  @ApiPropertyOptional({ minimum: 1 }) @optional() @Type(() => Number) @IsInt() @Min(1) @Max(1000000)
+  page?: number;
+
+  @ApiPropertyOptional({ maximum: 100 }) @optional() @Type(() => Number) @IsInt() @Min(1) @Max(100)
+  limit?: number;
+}
+
+export class Filters extends DecisionPage {
   @ApiPropertyOptional({ format: 'uuid' }) @optional() @IsUUID() participantId?: string;
   @ApiPropertyOptional({ format: 'uuid' }) @optional() @IsUUID() teamId?: string;
 }
@@ -41,8 +50,8 @@ export class DecisionsController {
 
   @Get('mine') @Roles('TRAINEE')
   @ApiOperation({ summary: 'Personal history with the fictional reports available at submission' })
-  mine(@Current() actor: Identity, @exercise() id: string) {
-    return this.service.list(actor, id, { participantId: actor.user.id });
+  mine(@Current() actor: Identity, @exercise() id: string, @Query() page: DecisionPage) {
+    return this.service.list(actor, id, { ...page, participantId: actor.user.id });
   }
 
   @Get() @Roles(...manager)
@@ -53,8 +62,9 @@ export class DecisionsController {
 
   @Get('teams/:teamId') @Roles(...manager)
   @ApiOperation({ summary: 'Team decisions for this exercise (owner or admin)' })
-  team(@Current() actor: Identity, @exercise() id: string, @Param('teamId', ParseUUIDPipe) teamId: string) {
-    return this.service.list(actor, id, { teamId });
+  team(@Current() actor: Identity, @exercise() id: string, @Param('teamId', ParseUUIDPipe) teamId: string,
+    @Query() page: DecisionPage) {
+    return this.service.list(actor, id, { ...page, teamId });
   }
 
   @Get('timer')

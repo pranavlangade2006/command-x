@@ -81,8 +81,17 @@ async function workflow({ browser, page, accounts, login, open }) {
     for (const [action, state] of [
       ['Start', 'RUNNING'], ['Pause', 'PAUSED'], ['Resume', 'RUNNING'], ['Complete', 'COMPLETED'],
     ]) {
-      await click(action);
+      // The trainee can receive the socket change before the instructor's editor
+      // has finished replacing its roster and history for the previous version.
+      const [response] = await Promise.all([
+        page.waitForResponse(r => r.request().method() === 'POST' &&
+          r.url().endsWith('/' + action.toLowerCase())),
+        click(action),
+      ]);
+      assert.equal(response.status(), 201);
       await assignment.filter({ hasText: state }).waitFor();
+      const eventType = action === 'Resume' ? 'RESUMED' : state;
+      await dialog.getByText(new RegExp('· ' + eventType + '$')).waitFor();
     }
     await dialog.getByText(/Demo Learner.*FINISHED/).waitFor();
     assert.ok(await dialog.getByText('Exercise history').isVisible());

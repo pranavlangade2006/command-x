@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { TimerState } from "@/shared/realtime";
-import { api, time, type Exercise } from "@/lib/management";
+import { all, api, time, type Exercise } from "@/lib/management";
 import { useSnapshot } from "./Feed";
 import { useLive } from "./Live";
 import styles from "./feed.module.css";
@@ -14,7 +14,7 @@ type Decision = {
 type Person = { id: string; displayName: string; teamId?: string; submitted: number };
 type Summary = { teams: { id: string; name: string }[]; participants: Person[]; decisions: Decision[] };
 const path = (id: string) => "decisions/" + id;
-const mine = (id: string) => api<Decision[]>(path(id) + "/mine");
+const mine = async (id: string) => (await all<Decision>(path(id) + "/mine")).items;
 const monitor = (id: string) => api<Summary>(path(id) + "/monitoring");
 
 function format(seconds: number) {

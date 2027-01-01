@@ -215,6 +215,19 @@ The `src/communications` module makes delivery decisions and recovers pending re
 
 Apply `20261230020000_decisions_timer` using `npm.cmd run db:migrate` on the existing local database. The migration adds optional fields, indexes and constraints. Existing data stays in place. The exercise service owns deadline recovery and completion. The decisions module records immutable submissions with the available delivered reports, maintains personal history and provides an owner/admin timeline. See the [seven protected endpoints, socket payloads and recovery rules](DECISIONS.md).
 
+## After-action reviews
+
+Apply `20261231010000_report_revisions` with the guarded migration command. The migration adds a version table with references to existing report parents and authors. No reset or reseed is required. From `backend`, install the local renderer and the verification tools before running the review and browser suites.
+
+```powershell
+python -m venv .local\aar-python
+.\.local\aar-python\Scripts\python.exe -m pip install -r requirements-aar-test.txt
+```
+
+Open **AAR Reports**, choose a completed exercise and select **Generate AAR**. Managers may select a team or individual. Trainees have personal access only. Use **Open** to review a previous snapshot and **Export PDF** to download the displayed version. The API checks the current exercise permissions before each read and export.
+
+The eight operations under `/api/v1/reviews` cover statistics, participation, group summaries, text analysis, generation, history, retrieval and PDF export. The [review reference](REVIEWS.md) describes the metrics, extractive NLP algorithm, scope rules, versioning, font requirements and PDF tests. Everything runs locally.
+
 ## Checks from backend
 
 ```powershell
@@ -231,6 +244,7 @@ npm.cmd run test:management
 npm.cmd run test:live
 npm.cmd run test:simulation
 npm.cmd run test:decisions
+npm.cmd run test:reviews
 ```
 
 The default suite uses a temporary loopback listener and an unavailable database port. The live suite requires the migrated, seeded development database. It reads grants, constraints, fixture relations, Swagger and database health. Run `npm.cmd run build` separately at the repository root for Next.js. With Chrome installed and ports 3000 and 5001 free, run `npm.cmd run test:browser` from `backend`. It starts and closes its own API, production frontend and headless Chrome. Both authentication suites persist disabled test users, revoked sessions and security audit history on port 35001. They never reset tables.

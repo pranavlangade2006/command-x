@@ -20,8 +20,12 @@ export type History = { type: string; occurredAt: string };
 export type List<T> = { items: T[]; total: number; memberCount?: number; online?: number };
 
 export async function api<T>(path: string, method = "GET", data?: unknown): Promise<T> {
+  return (await apiResponse(path, method, data)).json();
+}
+
+export async function apiResponse(path: string, method = "GET", data?: unknown): Promise<Response> {
   const send = () => fetch("/api/v1/" + path, {
-    method, credentials: "same-origin", cache: "no-store", signal: AbortSignal.timeout(15000),
+    method, credentials: "same-origin", cache: "no-store", signal: AbortSignal.timeout(path.endsWith("/pdf") ? 50000 : 15000),
     headers: { "Content-Type": "application/json", "X-Command-X": "1" },
     body: data === undefined ? undefined : JSON.stringify(data),
   });
@@ -41,7 +45,7 @@ export async function api<T>(path: string, method = "GET", data?: unknown): Prom
     };
     throw new Error(messages[result.status] ?? "Could not reach the training service. Try again.");
   }
-  return result.json();
+  return result;
 }
 
 export async function all<T>(path: string): Promise<List<T>> {

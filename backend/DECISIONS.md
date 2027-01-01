@@ -61,6 +61,6 @@ Decision writes use the same exercise lock as delivery and lifecycle changes. Un
 
 The timeline orders events by occurrence, creation, sequence and ID. The `RUNNING` event marks start. `SIM_*` events retain the delivery rule and report history. `SIM_DELIVERED` includes the rendered report. `DECISION` includes the immutable decision with rationale, confidence, elapsed milliseconds and snapshots. The general exercise history excludes these private events. No scoring, recommendations or analytics are computed.
 
-The existing single-process gateway remains in use. Group report sends can partially succeed and read flags remain browser-local. History reads currently return an entire authorized exercise or selected subset. Large exercises may need pagination and storage planning for repeated report snapshots.
+The existing single-process gateway remains in use. Group report sends can partially succeed and read flags remain browser-local. Personal, exercise and team decision lists accept one-based `page` and `limit` up to 100 per page. Supplying either returns `items`, `total`, `page` and `limit`. The training client reads these pages. Requests without pagination parameters retain the original array shape. The complete timeline remains available separately for [historical reviews](REVIEWS.md).
 
 Run `npm.cmd run test:decisions` after building the API. Run `npm.cmd run test:browser` after building both packages. Tests use temporary identities, preserve audit history and require the local development database.
